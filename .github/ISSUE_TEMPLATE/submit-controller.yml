@@ -10,19 +10,14 @@ body:
 
         Need to validate or preview your controller first? Use the browser validator at <https://hassanmunif.github.io/witsenhausen-leaderboard/contribute.html>.
 
-  - type: dropdown
+  - type: input
     id: setting
     attributes:
       label: Setting
-      description: Parameter setting (k, sigma) for this controller.
-      options:
-        - "k0.20_s5 (Benchmark: k = 0.2, sigma = 5)"
-        - "k0.10_s5 (k = 0.1, sigma = 5)"
-        - "k0.30_s5 (k = 0.3, sigma = 5)"
-        - "k0.40_s5 (k = 0.4, sigma = 5)"
-        - "k0.50_s5 (k = 0.5, sigma = 5)"
+      description: Parameter setting (k, sigma), e.g. k0.20_s5, k0.10_s5, k0.30_s5, k0.40_s5, or k0.50_s5. Prefilled from the Contribute page, or read automatically from the JSON if left blank.
+      placeholder: "k0.20_s5 (Benchmark: k = 0.2, sigma = 5)"
     validations:
-      required: true
+      required: false
 
   - type: input
     id: slug
@@ -37,7 +32,7 @@ body:
     id: json
     attributes:
       label: Controller JSON
-      description: Paste your witsenhausen-controller/v1 JSON below, or drag and drop a .json file into this box for large tables.
+      description: Paste your witsenhausen-controller/v1 JSON below. For files over 60 KB, submit a short note here and reply with /verify with the .json file attached.
       placeholder: |
         {
           "schema": "witsenhausen-controller/v1",

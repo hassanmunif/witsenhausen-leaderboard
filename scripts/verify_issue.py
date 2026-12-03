@@ -224,8 +224,8 @@ def match_setting(sub: dict, sections: dict[str, str], settings: list[dict]) -> 
         problems.append(f"`setting` {sub_setting!r} does not match any leaderboard setting ({valid}).")
         return None, problems
 
-    # Cross-check against the optional Issue Form dropdown if provided
-    form_setting = sections.get("setting", "").strip()
+    # Cross-check against the optional Issue Form setting field if provided
+    form_setting = (sections.get("setting") or sections.get("setting (optional)") or "").strip()
     if form_setting and form_setting.lower() != "_no response_":
         form_id = form_setting.split()[0]
         if any(s["id"] == form_id for s in settings) and form_id != matched["id"]:
