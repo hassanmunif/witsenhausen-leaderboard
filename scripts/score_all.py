@@ -237,9 +237,13 @@ def score_file(path: Path, setting: dict):
     if problems:
         return sub, None, problems
     digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    try:
+        rel_file = Path(os.path.relpath(path, ROOT)).as_posix()
+    except ValueError:
+        rel_file = path.name
     entry = {
         "id": path.stem,
-        "file": Path(os.path.relpath(path, ROOT)).as_posix(),
+        "file": rel_file,
         "sha256": digest,
         "name": sub["name"],
         "short_name": sub.get("short_name"),

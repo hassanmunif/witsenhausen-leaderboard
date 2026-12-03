@@ -113,11 +113,41 @@ def test_verify_issue_rejects_untrusted_attachment_host():
     assert any("untrusted host" in e for e in meta["errors"])
 
 
-def test_sanitize_slug_avoids_overwriting_existing_file():
+def test_attachment_redirect_allowlist():
+    s3_url = "https://github-production-repository-file-5c1aeb.s3.amazonaws.com/12345/ctrl.json"
+    # Direct S3 URLs are refused as initial links, but allowed on 302 redirect from GitHub
+    with pytest.raises(ValueError, match="untrusted host"):
+        verify_issue._validate_download_url(s3_url, is_redirect=False)
+    assert verify_issue._validate_download_url(s3_url, is_redirect=True) == s3_url
+    with pytest.raises(ValueError, match="untrusted host"):
+        verify_issue._validate_download_url("https://evil.s3.amazonaws.com/ctrl.json", is_redirect=True)
+
+
+def test_extract_prefers_controller_section_attachment_over_notes_json():
+    expected = sample_sub(name="From attachment")
+    orig = verify_issue.download_github_json
+    try:
+        verify_issue.download_github_json = lambda url, token=None: json.dumps(expected)
+        body = (
+            "### Controller JSON\n\n"
+            "[ctrl.json](https://github.com/user-attachments/files/12345/ctrl.json)\n\n"
+            "### Additional context (optional)\n\n"
+            'Metadata note: {"not": "the submission"}\n'
+        )
+        obj, errs = verify_issue.extract_submission_json(body)
+        assert errs == [] and obj == expected
+    finally:
+        verify_issue.download_github_json = orig
+
+
+def test_sanitize_slug_avoids_overwriting_existing_file_and_trailing_hyphen():
     existing_dir = ROOT / "submissions" / "k0.20_s5"
     slug = verify_issue.sanitize_slug("affine-optimal", "Fallback", 99, existing_dir)
     assert slug == "affine-optimal-issue99"
     assert not (existing_dir / f"{slug}.json").exists()
+    long_name = "a" * 47 + " bbb"
+    trimmed = verify_issue.sanitize_slug("", long_name, 100, existing_dir)
+    assert len(trimmed) <= 48 and not trimmed.endswith("-")
 
 
 def test_compare_with_standing_verdicts():

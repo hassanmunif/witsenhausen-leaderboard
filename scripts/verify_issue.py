@@ -38,9 +38,15 @@ ALLOWED_DOWNLOAD_HOSTS = {
     "github.com",
     "raw.githubusercontent.com",
     "objects.githubusercontent.com",
+    "objects-origin.githubusercontent.com",
     "release-assets.githubusercontent.com",
     "user-images.githubusercontent.com",
+    "private-user-images.githubusercontent.com",
 }
+# GitHub user-attachments URLs 302-redirect to signed GitHub-owned S3 buckets.
+ALLOWED_REDIRECT_HOST_RE = re.compile(
+    r"^github-production-[a-z0-9-]+\.s3(?:\.[a-z0-9-]+)?\.amazonaws\.com$"
+)
 MAX_DOWNLOAD_BYTES = 20 * 1024 * 1024  # 20 MB
 
 
@@ -94,12 +100,13 @@ def _extract_inline_json(text: str) -> tuple[dict | None, str | None]:
     return None, None
 
 
-def _validate_download_url(url: str) -> str:
+def _validate_download_url(url: str, *, is_redirect: bool = False) -> str:
     parsed = urllib.parse.urlsplit(url)
     if parsed.scheme != "https":
         raise ValueError(f"Refused non-HTTPS attachment URL: {url}")
     host = (parsed.hostname or "").lower()
-    if host not in ALLOWED_DOWNLOAD_HOSTS:
+    allowed = host in ALLOWED_DOWNLOAD_HOSTS or (is_redirect and bool(ALLOWED_REDIRECT_HOST_RE.fullmatch(host)))
+    if not allowed:
         raise ValueError(f"Refused attachment URL from untrusted host {host!r}; upload the .json file directly to the GitHub issue.")
     return url
 
@@ -107,14 +114,19 @@ def _validate_download_url(url: str) -> str:
 class _SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         resolved = urllib.parse.urljoin(req.full_url, newurl)
-        _validate_download_url(resolved)
-        return super().redirect_request(req, fp, code, msg, headers, resolved)
+        _validate_download_url(resolved, is_redirect=True)
+        new_req = super().redirect_request(req, fp, code, msg, headers, resolved)
+        # Never forward GitHub Authorization headers to S3 or external redirect targets.
+        if new_req is not None and (urllib.parse.urlsplit(resolved).hostname or "").lower() != "github.com":
+            new_req.remove_header("Authorization")
+            new_req.unredirected_hdrs.pop("Authorization", None)
+        return new_req
 
 
 def download_github_json(url: str, token: str | None = None) -> str:
-    _validate_download_url(url)
+    _validate_download_url(url, is_redirect=False)
     req = urllib.request.Request(url, headers={"User-Agent": "witsenhausen-leaderboard-verifier"})
-    if token and urllib.parse.urlsplit(url).hostname == "github.com":
+    if token and (urllib.parse.urlsplit(url).hostname or "").lower() == "github.com":
         req.add_header("Authorization", f"Bearer {token}")
     opener = urllib.request.build_opener(_SafeRedirectHandler())
     with opener.open(req, timeout=30) as resp:
@@ -136,11 +148,16 @@ def _find_attachment_urls(text: str) -> list[str]:
 
 
 def extract_submission_json(body: str, token: str | None = None) -> tuple[dict | None, list[str]]:
-    """Extract the controller submission dict from the issue body or an attached `.json` file."""
+    """Extract the controller submission dict from the issue body or an attached `.json` file.
+
+    Checks both inline JSON and attachment URLs inside the `Controller JSON` form
+    section before falling back to the full issue body.
+    """
     sections = parse_sections(body)
     candidates = [sections[k] for k in sections if "json" in k] + [body]
 
     parse_errors: list[str] = []
+    seen_urls: set[str] = set()
     for chunk in candidates:
         obj, err = _extract_inline_json(chunk)
         if obj is not None:
@@ -148,8 +165,10 @@ def extract_submission_json(body: str, token: str | None = None) -> tuple[dict |
         if err and err not in parse_errors:
             parse_errors.append(err)
 
-    for chunk in candidates:
         for url in _find_attachment_urls(chunk):
+            if url in seen_urls:
+                continue
+            seen_urls.add(url)
             try:
                 raw = download_github_json(url, token=token)
             except Exception as exc:  # noqa: BLE001
@@ -172,15 +191,17 @@ def sanitize_slug(raw: str | None, fallback_name: str, issue_number: int | None,
     base = (raw or "").strip()
     if base.lower() in ("", "_no response_"):
         base = fallback_name
-    slug = re.sub(r"[^a-z0-9]+", "-", base.lower()).strip("-")[:48] or "submission"
+    slug = re.sub(r"[^a-z0-9]+", "-", base.lower()).strip("-")[:48].rstrip("-") or "submission"
     candidate = slug
     if (setting_dir / f"{candidate}.json").exists():
         suffix = f"-issue{issue_number}" if issue_number else "-new"
-        candidate = f"{slug[:48 - len(suffix)]}{suffix}"
+        stem = slug[:48 - len(suffix)].rstrip("-") or "submission"
+        candidate = f"{stem}{suffix}"
         n = 2
         while (setting_dir / f"{candidate}.json").exists():
             extra = f"-{n}"
-            candidate = f"{slug[:48 - len(suffix) - len(extra)]}{suffix}{extra}"
+            stem = slug[:48 - len(suffix) - len(extra)].rstrip("-") or "submission"
+            candidate = f"{stem}{suffix}{extra}"
             n += 1
     return candidate
 
@@ -325,7 +346,8 @@ def verify_issue_body(
         return meta, format_failure_comment(setting_errors), None
 
     normalized = json.dumps(sub, indent=1, ensure_ascii=False) + "\n"
-    slug = sanitize_slug(sections.get("filename slug (optional)"), str(sub.get("name", "")), issue_number, root / "submissions" / setting["id"])
+    fallback_slug = str(sub.get("short_name") or sub.get("name") or "")
+    slug = sanitize_slug(sections.get("filename slug (optional)"), fallback_slug, issue_number, root / "submissions" / setting["id"])
     target_rel = f"submissions/{setting['id']}/{slug}.json"
 
     with tempfile.TemporaryDirectory(prefix="wl-issue-") as tmp:

@@ -883,7 +883,7 @@ function strictlyIncreasing(a) {
   return true;
 }
 function slugify(str) {
-  var s = String(str || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 48);
+  var s = String(str || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 48).replace(/-+$/, "");
   return s || "controller";
 }
 function settingLabel(st) {
@@ -1068,7 +1068,7 @@ function validateSubmissionObj(sub) {
     errors.push("Controller has " + pw.intercepts.length.toLocaleString("en-US") + " pieces; at most " + limits.max_pieces.toLocaleString("en-US") + " are accepted.");
   if (pw && st && !errors.length) {
     var props = checkMonotoneOdd(pw, st.sigma);
-    if (!props.mono) warnings.push("Note: f(x0) decreases somewhere on [-6σ, 6σ] (an optimal controller is strictly increasing).");
+    if (!props.mono) warnings.push("Note: f(x0) decreases somewhere on [-6σ, 6σ] (an optimal controller is monotonically non-decreasing).");
     if (!sub.method || !String(sub.method).trim()) warnings.push("Tip: adding a one-sentence \"method\" field helps readers understand your controller.");
     return { errors: errors, warnings: warnings, pw: pw, st: st, kind: parsed.kind, nPieces: pw.intercepts.length, odd: props.odd, mono: props.mono };
   }
@@ -1226,6 +1226,7 @@ function renderContribute() {
   meta.date.value = todayISO();
 
   var validState = null;  /* { sub, st, pw, slug, jsonText, issueUrl, direct } */
+  var uploadedSlug = null;
   var syncingMeta = false;
 
   function fillMetaFromSub(sub) {
@@ -1265,8 +1266,6 @@ function renderContribute() {
     if (meta.ai.value.trim()) out.ai_assistance = meta.ai.value.trim();
     if (meta.sourceUrl.value.trim()) {
       out.source = { kind: (obj.source && obj.source.kind) || "code", url: meta.sourceUrl.value.trim() };
-    } else if (obj.source) {
-      out.source = obj.source;
     }
     var cl = meta.claimed.value.trim();
     if (cl !== "") {
@@ -1368,7 +1367,7 @@ function renderContribute() {
       return;
     }
     var jsonText = JSON.stringify(obj, null, 1) + "\n";
-    var slug = slugify(obj.name);
+    var slug = slugify(uploadedSlug || obj.short_name || obj.name);
     var issue = buildIssueAction(obj, res.st, slug, jsonText);
     validState = { sub: obj, st: res.st, pw: res.pw, slug: slug, jsonText: jsonText, issueUrl: issue.url, direct: issue.direct };
     contribPreviewState = { pw: res.pw, st: res.st };
@@ -1390,10 +1389,11 @@ function renderContribute() {
     ghBtn.textContent = issue.direct ? "Verify & submit via GitHub →" : "Download & open GitHub form →";
   }
 
-  ta.addEventListener("input", function () { validateAndRender(true); });
+  ta.addEventListener("input", function () { if (!ta.value.trim()) uploadedSlug = null; validateAndRender(true); });
   fileInput.addEventListener("change", function () {
     var f = fileInput.files && fileInput.files[0];
     if (!f) return;
+    uploadedSlug = f.name.replace(/\.json$/i, "");
     var reader = new FileReader();
     reader.onload = function () { ta.value = String(reader.result || ""); validateAndRender(true); };
     reader.readAsText(f);
@@ -1408,17 +1408,20 @@ function renderContribute() {
   dropZone.addEventListener("drop", function (e) {
     var f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
     if (!f) return;
+    uploadedSlug = f.name.replace(/\.json$/i, "");
     var reader = new FileReader();
     reader.onload = function () { ta.value = String(reader.result || ""); validateAndRender(true); };
     reader.readAsText(f);
   });
   loadExBtn.addEventListener("click", function () {
+    uploadedSlug = null;
     var ex = JSON.parse(D.example);
     ex.date = todayISO();
     ta.value = JSON.stringify(ex, null, 2);
     validateAndRender(true);
   });
   clearBtn.addEventListener("click", function () {
+    uploadedSlug = null;
     ta.value = "";
     validateAndRender(false);
   });
