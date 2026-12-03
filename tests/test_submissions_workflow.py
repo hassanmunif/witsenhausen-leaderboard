@@ -1,0 +1,184 @@
+"""Tests for issue-based submission verification, hardened metadata checks,
+PR summaries, and machine-readable agent discovery outputs."""
+
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "scripts"))
+
+import build_site  # noqa: E402
+import pr_summary  # noqa: E402
+import score_all  # noqa: E402
+import verify_issue  # noqa: E402
+
+
+BENCHMARK = {"id": "k0.20_s5", "k": 0.2, "sigma": 5.0}
+
+
+def sample_sub(**overrides):
+    sub = {
+        "schema": "witsenhausen-controller/v1",
+        "name": "Test linear controller",
+        "authors": ["Test Author"],
+        "date": "2026-11-17",
+        "setting": {"k": 0.2, "sigma": 5.0},
+        "method": "Unit test linear baseline.",
+        "controller": {"type": "linear", "gain": 0.96},
+    }
+    sub.update(overrides)
+    return sub
+
+
+# --------------------------------------------------------- hardened metadata
+@pytest.mark.parametrize("extra, substr", [
+    (dict(date="2026-02-31"), "not a valid calendar date"),
+    (dict(date="2099-01-01"), "future"),
+    (dict(verified_on="2099-01-01"), "future"),
+    (dict(method="Cost $J(f) has unmatched dollar"), "odd number of '$'"),
+])
+def test_hardened_metadata_rejects_bad_dates_and_latex(tmp_path, extra, substr):
+    path = tmp_path / "bad.json"
+    path.write_text(json.dumps(sample_sub(**extra)), encoding="utf-8")
+    _, entry, problems = score_all.score_file(path, BENCHMARK)
+    assert entry is None and any(substr in p for p in problems)
+
+
+def test_empty_author_entry_is_rejected(tmp_path):
+    path = tmp_path / "bad-author.json"
+    path.write_text(json.dumps(sample_sub(authors=["Valid", "  "])), encoding="utf-8")
+    with pytest.raises(ValueError, match="authors must be a non-empty list of non-empty strings"):
+        score_all.score_file(path, BENCHMARK)
+
+
+# ------------------------------------------------------- issue verification
+def test_verify_issue_scores_fenced_json_and_builds_report():
+    sub = sample_sub(ai_assistance="Test Model wrote the parameters.")
+    body = (
+        "### Setting\n\n"
+        "k0.20_s5 (Benchmark: k = 0.2, sigma = 5)\n\n"
+        "### Filename slug (optional)\n\n"
+        "my-test-linear\n\n"
+        "### Controller JSON\n\n"
+        "```json\n"
+        + json.dumps(sub, indent=2)
+        + "\n```\n"
+    )
+    meta, comment, normalized = verify_issue.verify_issue_body(body, issue_number=42, issue_author="tester")
+    assert meta["valid"] is True
+    assert meta["setting_id"] == "k0.20_s5"
+    assert meta["target_path"] == "submissions/k0.20_s5/my-test-linear.json"
+    assert meta["verdict"] == "verified"
+    assert abs(meta["cost"] - 0.96) < 1e-4
+    assert "Verification passed" in comment
+    assert "AI assistance declared:" in comment
+    assert normalized is not None and json.loads(normalized)["name"] == sub["name"]
+
+
+def test_verify_issue_scores_raw_json_without_fences():
+    sub = sample_sub()
+    body = "### Controller JSON\n\n" + json.dumps(sub)
+    meta, comment, _ = verify_issue.verify_issue_body(body, issue_number=7, issue_author="tester")
+    assert meta["valid"] is True
+    assert meta["setting_id"] == "k0.20_s5"
+    assert "Verification passed" in comment
+
+
+def test_verify_issue_rejects_setting_mismatch():
+    sub = sample_sub(setting={"k": 0.2, "sigma": 5.0})
+    body = (
+        "### Setting\n\n"
+        "k0.10_s5 (k = 0.1, sigma = 5)\n\n"
+        "### Controller JSON\n\n"
+        + json.dumps(sub)
+    )
+    meta, comment, normalized = verify_issue.verify_issue_body(body, issue_number=8)
+    assert meta["valid"] is False
+    assert normalized is None
+    assert any("k0.10_s5" in e and "k0.20_s5" in e for e in meta["errors"])
+    assert "Verification failed" in comment
+
+
+def test_verify_issue_rejects_untrusted_attachment_host():
+    body = "### Controller JSON\n\n[ctrl.json](https://evil.example.com/ctrl.json)"
+    meta, comment, normalized = verify_issue.verify_issue_body(body, issue_number=9)
+    assert meta["valid"] is False
+    assert normalized is None
+    assert any("untrusted host" in e for e in meta["errors"])
+
+
+def test_sanitize_slug_avoids_overwriting_existing_file():
+    existing_dir = ROOT / "submissions" / "k0.20_s5"
+    slug = verify_issue.sanitize_slug("affine-optimal", "Fallback", 99, existing_dir)
+    assert slug == "affine-optimal-issue99"
+    assert not (existing_dir / f"{slug}.json").exists()
+
+
+def test_compare_with_standing_verdicts():
+    results_doc = score_all.load_json(ROOT / "data" / "results.json")
+    bench = next(s for s in results_doc["settings"] if s["id"] == "k0.20_s5")
+    rec = next(e for e in bench["entries"] if e["id"] == bench["record_id"])
+    rec_cost = rec["result"]["cost"]
+
+    better = {"result": {"cost": rec_cost - 1e-6, "error_estimate": 1e-11}}
+    tie = {"result": {"cost": rec_cost - 1e-11, "error_estimate": 1e-11}}
+    worse = {"result": {"cost": rec_cost + 1e-4, "error_estimate": 1e-11}}
+
+    assert verify_issue.compare_with_standing(better, "k0.20_s5", results_doc)["verdict"] == "new_record"
+    assert verify_issue.compare_with_standing(tie, "k0.20_s5", results_doc)["verdict"] == "tie"
+    assert verify_issue.compare_with_standing(worse, "k0.20_s5", results_doc)["verdict"] == "verified"
+
+
+# -------------------------------------------------------------- PR summary
+def test_pr_summary_warns_when_core_files_modified_with_submissions():
+    results_doc = score_all.load_json(ROOT / "data" / "results.json")
+    md = pr_summary.build_summary(
+        ["submissions/k0.20_s5/affine-optimal.json", "witsenhausen/evaluator.py", "data/results.json"],
+        results_doc,
+    )
+    assert "[!WARNING]" in md
+    assert "witsenhausen/evaluator.py" in md
+    assert "data/results.json" in md
+    assert "0.960000000000" in md
+
+
+def test_pr_summary_clean_for_submission_only():
+    results_doc = score_all.load_json(ROOT / "data" / "results.json")
+    md = pr_summary.build_summary(["submissions/k0.20_s5/reference-curved-steps.json"], results_doc)
+    assert "[!WARNING]" not in md
+    assert "**Record**" in md
+
+
+# -------------------------------------------- agent discovery & build outputs
+def test_agent_discovery_generators():
+    site = build_site.load(ROOT / "data" / "site.json")
+    results = build_site.load(ROOT / "data" / "results.json")
+    literature = build_site.load(ROOT / "data" / "literature.json")["results"]
+
+    llms = build_site.build_llms_txt(site, results, literature)
+    for s in results["settings"]:
+        assert f"`{s['id']}`" in llms
+    assert "witsenhausen-controller/v1" in llms
+    assert "python scripts/score_all.py --check" in llms
+
+    api = build_site.build_api_leaderboard(site, results, literature)
+    assert len(api["settings"]) == len(results["settings"])
+    for s in api["settings"]:
+        for e in s["entries"]:
+            assert "plot" not in e
+            assert "cost" in e["result"]
+
+    schema = json.loads((ROOT / "schemas" / "witsenhausen-controller-v1.schema.json").read_text(encoding="utf-8"))
+    assert schema["properties"]["schema"]["const"] == "witsenhausen-controller/v1"
+    assert len(schema["properties"]["controller"]["oneOf"]) == 4
+
+    robots = build_site.build_robots_txt(site)
+    assert "Sitemap:" in robots
+    sitemap = build_site.build_sitemap_xml(site, results["generated_at"])
+    assert "llms.txt" in sitemap and "contribute.html" in sitemap

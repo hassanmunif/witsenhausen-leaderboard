@@ -195,7 +195,7 @@ function linePlot(box, o) {
     } else if (L.points) {
       L.points.forEach(function (p, i) { d += (i ? "L" : "M") + X(p[0]).toFixed(2) + "," + Y(p[1]).toFixed(2); });
     }
-    var path = s("path", { d: d, class: L.ref ? "ref" : "series" });
+    var path = s("path", { d: d, class: L.ref ? "ref" : (L.dashed ? "series dashed" : "series") });
     if (!L.ref) path.style.stroke = L.color;
     layer.append(path);
   });
@@ -609,6 +609,8 @@ var BOUND_IDEA = {
 };
 function renderBoard() {
   var st = setting(current), rec = recordOf(st), lbs = st.lower_bounds;
+  var subLink = document.getElementById("setting-submit");
+  if (subLink) subLink.href = "contribute.html#" + current;
   var papers = D.literature.filter(function (r) { return r.setting === st.id; });
   var claims = papers.filter(function (r) { return !r.verified_by && !r.disputed; });
   var disputed = papers.filter(function (r) { return !r.verified_by && r.disputed; });
@@ -787,16 +789,617 @@ function renderTheory() {
       h("div", { class: "kind" }, h("div", { text: t.kind }), h("span", { class: "ev " + (t.evidence === "Peer-reviewed" ? "peer" : "preprint"), text: t.evidence }))));
   });
 }
+/* ---------- clipboard helper (works on every page) ---------- */
+function copyText(text, btn, idleLabel) {
+  function done() {
+    if (!btn) return;
+    btn.textContent = "Copied";
+    setTimeout(function () { btn.textContent = idleLabel; }, 1600);
+  }
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(done, function () { fallbackCopy(text, done); });
+  } else {
+    fallbackCopy(text, done);
+  }
+}
+function fallbackCopy(text, done) {
+  try {
+    var ta = document.createElement("textarea");
+    ta.value = text;
+    ta.setAttribute("readonly", "");
+    ta.style.position = "fixed";
+    ta.style.left = "-9999px";
+    document.body.appendChild(ta);
+    ta.select();
+    if (document.execCommand("copy")) done();
+    ta.remove();
+  } catch (e) { /* clipboard unavailable */ }
+}
+
+/* ---------- contribute: AI agent prompts, browser JSON validator & record-overlay preview ---------- */
+var contribPreviewState = null;
+
+function todayISO() {
+  var d = new Date();
+  var m = String(d.getMonth() + 1).padStart(2, "0"), day = String(d.getDate()).padStart(2, "0");
+  return d.getFullYear() + "-" + m + "-" + day;
+}
+function isValidCalendarDate(str) {
+  if (typeof str !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(str)) return false;
+  var p = str.split("-").map(Number);
+  var dt = new Date(Date.UTC(p[0], p[1] - 1, p[2]));
+  return dt.getUTCFullYear() === p[0] && dt.getUTCMonth() === p[1] - 1 && dt.getUTCDate() === p[2];
+}
+function isFutureDate(str) {
+  var p = str.split("-").map(Number);
+  var dt = Date.UTC(p[0], p[1] - 1, p[2]);
+  var limit = Date.now() + 36 * 3600 * 1000;  /* allow +1 day for UTC+14 timezones */
+  return dt > limit;
+}
+function isFiniteNum(v) { return typeof v === "number" && isFinite(v); }
+function numArray(a) { return Array.isArray(a) && a.every(isFiniteNum); }
+function strictlyIncreasing(a) {
+  for (var i = 1; i < a.length; i++) if (!(a[i] > a[i - 1])) return false;
+  return true;
+}
+function slugify(str) {
+  var s = String(str || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 48);
+  return s || "controller";
+}
+function settingLabel(st) {
+  return (st.id === D.benchmark ? "Benchmark, " : "") + "k = " + st.k + ", σ = " + st.sigma;
+}
+function issueSettingOption(st) {
+  return st.id === D.benchmark
+    ? st.id + " (Benchmark: k = " + st.k + ", sigma = " + st.sigma + ")"
+    : st.id + " (k = " + st.k + ", sigma = " + st.sigma + ")";
+}
+function findSettingByParams(obj) {
+  if (!obj || typeof obj !== "object" || !isFiniteNum(obj.k) || !isFiniteNum(obj.sigma)) return null;
+  for (var i = 0; i < D.settings.length; i++) {
+    var st = D.settings[i];
+    if (Math.abs(st.k - obj.k) <= 1e-9 && Math.abs(st.sigma - obj.sigma) <= 1e-9) return st;
+  }
+  return null;
+}
+function parseControllerSpec(spec) {
+  if (!spec || typeof spec !== "object" || Array.isArray(spec)) return { errors: ["controller must be a JSON object"] };
+  var kind = spec.type, bps, a, b;
+  if (kind === "linear") {
+    if (!isFiniteNum(spec.gain)) return { errors: ["controller.gain must be a finite number"] };
+    return { pw: { breakpoints: [], intercepts: [0], slopes: [spec.gain] }, kind: kind, errors: [] };
+  }
+  if (kind === "piecewise_affine") {
+    if (!numArray(spec.breakpoints) || !numArray(spec.intercepts) || !numArray(spec.slopes))
+      return { errors: ["piecewise_affine requires numeric arrays breakpoints, intercepts, and slopes"] };
+    if (spec.intercepts.length !== spec.slopes.length || spec.intercepts.length !== spec.breakpoints.length + 1)
+      return { errors: ["need len(intercepts) == len(slopes) == len(breakpoints) + 1"] };
+    if (!strictlyIncreasing(spec.breakpoints))
+      return { errors: ["breakpoints must be strictly increasing"] };
+    return { pw: { breakpoints: spec.breakpoints.slice(), intercepts: spec.intercepts.slice(), slopes: spec.slopes.slice() }, kind: kind, errors: [] };
+  }
+  if (kind === "odd_piecewise_affine") {
+    if (!numArray(spec.breakpoints) || !numArray(spec.intercepts) || !numArray(spec.slopes))
+      return { errors: ["odd_piecewise_affine requires numeric arrays breakpoints, intercepts, and slopes"] };
+    var p = spec.breakpoints, c = spec.intercepts, d = spec.slopes;
+    if (c.length !== d.length || c.length !== p.length + 1)
+      return { errors: ["need len(intercepts) == len(slopes) == len(breakpoints) + 1"] };
+    if (p.length && (p[0] <= 0 || !strictlyIncreasing(p)))
+      return { errors: ["positive-half breakpoints must be > 0 and strictly increasing"] };
+    var negT = p.slice().reverse().map(function (v) { return -v; });
+    var negA = c.slice().reverse().map(function (v) { return -v; });
+    var negB = d.slice().reverse();
+    if (c[0] === 0) {
+      bps = negT.concat(p);
+      a = negA.slice(0, -1).concat(c);
+      b = negB.slice(0, -1).concat(d);
+    } else {
+      bps = negT.concat([0], p);
+      a = negA.concat(c);
+      b = negB.concat(d);
+    }
+    return { pw: { breakpoints: bps, intercepts: a, slopes: b }, kind: kind, errors: [] };
+  }
+  if (kind === "points") {
+    if (!numArray(spec.x) || !numArray(spec.y)) return { errors: ["points requires numeric arrays x and y"] };
+    var x = spec.x, y = spec.y;
+    if (x.length !== y.length || x.length < 2) return { errors: ["points requires at least two (x, y) pairs of equal length"] };
+    if (!strictlyIncreasing(x)) return { errors: ["points.x must be strictly increasing"] };
+    var extrap = spec.extrapolation === undefined ? "linear" : spec.extrapolation;
+    if (extrap !== "linear" && extrap !== "constant") return { errors: ["points.extrapolation must be 'linear' or 'constant'"] };
+    var slopes = [], inter = [];
+    for (var i = 0; i + 1 < x.length; i++) {
+      var sl = (y[i + 1] - y[i]) / (x[i + 1] - x[i]);
+      if (!isFinite(sl)) return { errors: ["points produces non-finite slope"] };
+      slopes.push(sl);
+      inter.push(y[i] - sl * x[i]);
+    }
+    var leftA = extrap === "linear" ? inter[0] : y[0], leftB = extrap === "linear" ? slopes[0] : 0;
+    var rightA = extrap === "linear" ? inter[inter.length - 1] : y[y.length - 1], rightB = extrap === "linear" ? slopes[slopes.length - 1] : 0;
+    if (spec.odd) {
+      if (x[0] !== 0 || y[0] !== 0) return { errors: ["odd points tables must start at (0, 0)"] };
+      var oddRes = parseControllerSpec({
+        type: "odd_piecewise_affine",
+        breakpoints: x.slice(1),
+        intercepts: inter.concat([rightA]),
+        slopes: slopes.concat([rightB])
+      });
+      if (!oddRes.errors.length) oddRes.kind = "points";
+      return oddRes;
+    }
+    return {
+      pw: { breakpoints: x.slice(), intercepts: [leftA].concat(inter, [rightA]), slopes: [leftB].concat(slopes, [rightB]) },
+      kind: kind,
+      errors: []
+    };
+  }
+  return { errors: ["unknown controller.type: " + JSON.stringify(kind) + " (expected linear, piecewise_affine, odd_piecewise_affine, or points)"] };
+}
+function evalPw(pw, x) {
+  var bps = pw.breakpoints, lo = 0, hi = bps.length;
+  while (lo < hi) {
+    var mid = (lo + hi) >> 1;
+    if (bps[mid] <= x) lo = mid + 1; else hi = mid;
+  }
+  return pw.intercepts[lo] + pw.slopes[lo] * x;
+}
+function pwPlotData(pw, sigma) {
+  var L = 6 * sigma, bps = pw.breakpoints, a = pw.intercepts, b = pw.slopes, n = a.length;
+  var first = 0, last = n - 1;
+  while (first < bps.length && bps[first] <= -L) first++;
+  while (last > 0 && bps[last - 1] >= L) last--;
+  var count = last - first + 1, segs = null, pts = null, ymin = Infinity, ymax = -Infinity;
+  if (count <= 1500) {
+    segs = [];
+    for (var i = first; i <= last; i++) {
+      var x0 = i === 0 ? -L : Math.max(-L, bps[i - 1]);
+      var x1 = i === n - 1 ? L : Math.min(L, bps[i]);
+      if (x1 < x0) continue;
+      var y0 = a[i] + b[i] * x0, y1 = a[i] + b[i] * x1;
+      segs.push([x0, y0, x1, y1]);
+      if (y0 < ymin) ymin = y0; if (y0 > ymax) ymax = y0;
+      if (y1 < ymin) ymin = y1; if (y1 > ymax) ymax = y1;
+    }
+  } else {
+    pts = [];
+    for (var j = 0; j <= 480; j++) {
+      var x = -L + (2 * L * j) / 480, y = evalPw(pw, x);
+      pts.push([x, y]);
+      if (y < ymin) ymin = y; if (y > ymax) ymax = y;
+    }
+  }
+  return { segments: segs, points: pts, ymin: ymin, ymax: ymax };
+}
+function checkMonotoneOdd(pw, sigma) {
+  var odd = true, mono = true, prev = -Infinity, N = 120;
+  for (var i = 0; i <= N; i++) {
+    var x = -6 * sigma + (12 * sigma * i) / N, y = evalPw(pw, x);
+    if (y < prev - 1e-7) mono = false;
+    prev = y;
+  }
+  for (var j = 1; j <= 40; j++) {
+    var xp = (6 * sigma * j) / 40;
+    if (Math.abs(evalPw(pw, xp) + evalPw(pw, -xp)) > 1e-7) { odd = false; break; }
+  }
+  return { odd: odd, mono: mono };
+}
+function validateSubmissionObj(sub) {
+  var errors = [], warnings = [], limits = D.limits || { max_pieces: 100000 };
+  if (!sub || typeof sub !== "object" || Array.isArray(sub)) return { errors: ["Top-level JSON must be an object."], warnings: [] };
+  ["schema", "name", "authors", "date", "setting", "controller"].forEach(function (k) {
+    if (!(k in sub)) errors.push("Missing required field '" + k + "'.");
+  });
+  if (sub.schema !== undefined && sub.schema !== "witsenhausen-controller/v1")
+    errors.push("schema must be 'witsenhausen-controller/v1'.");
+  if (sub.name !== undefined && (typeof sub.name !== "string" || !sub.name.trim()))
+    errors.push("name must be a non-empty string.");
+  if (sub.authors !== undefined) {
+    if (!Array.isArray(sub.authors) || !sub.authors.length || !sub.authors.every(function (a) { return typeof a === "string" && a.trim(); }))
+      errors.push("authors must be a non-empty list of non-empty strings.");
+  }
+  if (sub.date !== undefined) {
+    if (!isValidCalendarDate(sub.date)) errors.push("date must be a valid calendar date written YYYY-MM-DD.");
+    else if (isFutureDate(sub.date)) errors.push("date cannot be in the future.");
+  }
+  if (sub.verified_on !== undefined && sub.verified_on !== null) {
+    if (!isValidCalendarDate(sub.verified_on)) errors.push("verified_on must be a valid calendar date written YYYY-MM-DD.");
+    else if (isFutureDate(sub.verified_on)) errors.push("verified_on cannot be in the future.");
+    else if (isValidCalendarDate(sub.date) && sub.verified_on < sub.date) errors.push("verified_on cannot be earlier than date.");
+  }
+  if (sub.ported_by !== undefined && sub.ported_by !== null && (typeof sub.ported_by !== "string" || !sub.ported_by.trim()))
+    errors.push("ported_by must be a non-empty string.");
+  if (sub.ai_assistance !== undefined && sub.ai_assistance !== null && (typeof sub.ai_assistance !== "string" || !sub.ai_assistance.trim()))
+    errors.push("ai_assistance must be a non-empty sentence (or omit the field if no AI helped).");
+  if (sub.claimed_cost !== undefined && sub.claimed_cost !== null && !isFiniteNum(sub.claimed_cost))
+    errors.push("claimed_cost must be a finite number.");
+  ["name", "short_name", "method", "ai_assistance", "notes"].forEach(function (k) {
+    if (typeof sub[k] === "string" && (sub[k].split("$").length - 1) % 2 !== 0)
+      errors.push(k + " has an odd number of $ signs (unmatched LaTeX delimiter).");
+  });
+  var st = null;
+  if (sub.setting !== undefined) {
+    st = findSettingByParams(sub.setting);
+    if (!st) errors.push("setting must match one of the leaderboard settings (" + D.settings.map(function (s) { return "k=" + s.k + ", σ=" + s.sigma; }).join("; ") + ").");
+  }
+  var parsed = sub.controller !== undefined ? parseControllerSpec(sub.controller) : { errors: [] };
+  parsed.errors.forEach(function (e) { errors.push(e); });
+  var pw = parsed.pw || null;
+  if (pw && pw.intercepts.length > limits.max_pieces)
+    errors.push("Controller has " + pw.intercepts.length.toLocaleString("en-US") + " pieces; at most " + limits.max_pieces.toLocaleString("en-US") + " are accepted.");
+  if (pw && st && !errors.length) {
+    var props = checkMonotoneOdd(pw, st.sigma);
+    if (!props.mono) warnings.push("Note: f(x0) decreases somewhere on [-6σ, 6σ] (an optimal controller is strictly increasing).");
+    if (!sub.method || !String(sub.method).trim()) warnings.push("Tip: adding a one-sentence \"method\" field helps readers understand your controller.");
+    return { errors: errors, warnings: warnings, pw: pw, st: st, kind: parsed.kind, nPieces: pw.intercepts.length, odd: props.odd, mono: props.mono };
+  }
+  return { errors: errors, warnings: warnings, pw: pw, st: st, kind: parsed.kind, nPieces: pw ? pw.intercepts.length : 0 };
+}
+function buildAgentPrompt(targetId, mode) {
+  var base = (D.site.site_url || "").replace(/\/$/, "");
+  var llmsUrl = base ? base + "/llms.txt" : "llms.txt";
+  var apiUrl = base ? base + "/api/leaderboard.json" : "api/leaderboard.json";
+  var contribUrl = base ? base + "/contribute.html" : "contribute.html";
+  var repo = D.site.repo_url || "";
+  var st = targetId === "any" ? null : setting(targetId);
+  if (mode === "short") {
+    if (st) {
+      return "Read " + llmsUrl + " and follow its instructions to beat the standing verified record for " +
+        st.id + " (k = " + st.k + ", sigma = " + st.sigma + ").";
+    }
+    return "Read " + llmsUrl + " and follow its instructions to make verified progress on Witsenhausen's counterexample " +
+      "(beat a standing verified record, reproduce an unverified published claim, or tighten a proven lower bound).";
+  }
+  if (st) {
+    return "Goal: beat the standing verified record on Witsenhausen's counterexample for " + st.id + " (k = " + st.k + ", sigma = " + st.sigma + ").\n\n" +
+      "Problem: x0 ~ N(0, sigma^2) and w ~ N(0, 1) are independent. The first controller sets x1 = f(x0); the second sees y = x1 + w and always uses g*(y) = E[x1 | y]. " +
+      "Minimize J(f) = k^2 E[(x1 - x0)^2] + E[(x1 - g*(y))^2].\n" +
+      "Setting: " + st.id + " (k = " + st.k + ", sigma = " + st.sigma + "). Check the current standing record in data/results.json (or " + apiUrl + ").\n\n" +
+      "1. Clone " + repo + " and run: pip install -r requirements.txt\n" +
+      "2. Read README.md and inspect scripts/optimize_reference.py (the standing baseline).\n" +
+      "3. Score candidates only with witsenhausen.evaluate(f, " + st.k + ", " + st.sigma + "). Build f with witsenhausen.odd_piecewise_affine(...), witsenhausen.PiecewiseAffine(...), or witsenhausen.from_points(...). You may use check=False during fast search, but verify final candidates with check=True. Do not edit witsenhausen/, tests/, scripts/, or data/results.json.\n" +
+      "4. A new record must beat the standing verified record in data/results.json by strictly more than 1e-9 plus both error estimates (<= 100,000 pieces, error estimate <= 1e-6).\n" +
+      "5. Save your controller to submissions/" + st.id + "/<your-slug>.json (schema witsenhausen-controller/v1, with today's YYYY-MM-DD \"date\", \"method\", \"claimed_cost\", and \"ai_assistance\" naming the AI model and what it did).\n" +
+      "6. Run python scripts/score_all.py --check and open a pull request (or submit the validated JSON at " + contribUrl + "#" + st.id + ").\n" +
+      "7. If you do not beat the record, report the best verified cost reached and what you tried.";
+  }
+  return "Goal: make verified progress on Witsenhausen's counterexample (beat a standing verified record, reproduce an unverified published claim, or tighten a proven lower bound).\n\n" +
+    "Problem: x0 ~ N(0, sigma^2) and w ~ N(0, 1) independent; x1 = f(x0); y = x1 + w; J(f) = k^2 E[(x1 - x0)^2] + E[(x1 - E[x1 | y])^2].\n" +
+    "Tracked settings: " + D.settings.map(function (x) { return x.id; }).join(", ") + ". Check the latest standing records in data/results.json (or " + apiUrl + ") and unverified claims in data/literature.json.\n\n" +
+    "1. Clone " + repo + " and run: pip install -r requirements.txt\n" +
+    "2. Read README.md, data/literature.json, and scripts/optimize_reference.py.\n" +
+    "3. Score candidates only with witsenhausen.evaluate(f, k, sigma). You may use check=False during fast search, but verify final candidates with check=True. Do not edit witsenhausen/, tests/, scripts/, or data/results.json in a controller submission.\n" +
+    "4. A new record must beat the standing verified record in data/results.json by strictly more than 1e-9 plus both error estimates (<= 100,000 pieces, error estimate <= 1e-6).\n" +
+    "5. Save your controller to submissions/<setting-id>/<your-slug>.json (schema witsenhausen-controller/v1, with today's YYYY-MM-DD \"date\", \"method\", \"claimed_cost\", and \"ai_assistance\" naming the AI model and what it did).\n" +
+    "6. Run python scripts/score_all.py --check and open a pull request (or submit the validated JSON at " + contribUrl + ").\n" +
+    "7. If you do not beat a record, report the best verified cost reached and what you tried.";
+}
+function renderPreviewOverlay(pw, st) {
+  var wrap = document.getElementById("sub-preview-wrap");
+  var box = clear("sub-preview");
+  if (!pw || !st) { wrap.hidden = true; return; }
+  wrap.hidden = false;
+  var L = 6 * st.sigma, rec = recordOf(st), subPlot = pwPlotData(pw, st.sigma);
+  var colSub = cssVar("--s2"), colRec = cssVar("--s1");
+  var ylo = Math.min(-L, subPlot.ymin), yhi = Math.max(L, subPlot.ymax);
+  var layers = [{ ref: true, points: [[-L, -L], [L, L]] }];
+  if (rec && rec.plot) {
+    ylo = Math.min(ylo, Math.min.apply(null, rec.plot.f));
+    yhi = Math.max(yhi, Math.max.apply(null, rec.plot.f));
+    layers.push({ segments: segmentsOf(rec.plot, -L, L), color: colRec, dashed: true });
+  }
+  layers.push(subPlot.segments ? { segments: subPlot.segments, color: colSub } : { points: subPlot.points, color: colSub });
+  linePlot(box, {
+    height: 300, x: [-L, L], y: [ylo, yhi],
+    xLabel: "initial state $x_0$", yLabel: "$x_1 = f(x_0)$",
+    aria: "Preview of submitted controller overlaid against the standing record for " + st.id,
+    layers: layers,
+    readout: function (x) {
+      var fx = evalPw(pw, x);
+      var rows = [{ value: num(fx, 3), label: "$= f(x_0)$ submitted at $x_0 = " + x.toFixed(2) + "$", y: fx, color: colSub }];
+      if (rec && rec.plot) {
+        var rx = fAt(rec.plot, x);
+        rows.push({ value: num(rx, 3), label: "$= f_{\\mathrm{rec}}(x_0)$ standing record", y: rx, color: colRec });
+        rows.push({ value: num(fx - rx, 3), label: "$= \\Delta f$ (submitted − record)" });
+      }
+      return rows;
+    }
+  });
+}
+function redrawContribPreview() {
+  if (contribPreviewState) renderPreviewOverlay(contribPreviewState.pw, contribPreviewState.st);
+}
 function renderContribute() {
   document.getElementById("example").textContent = D.example;
-  var promptBox = document.getElementById("prompt"), btn = document.getElementById("copy-prompt");
-  if (promptBox && btn && D.agent_prompt) {  /* shown only when data/site.json has "show_agent_prompt": true */
-    promptBox.textContent = D.agent_prompt;
-    btn.addEventListener("click", function () {
-      if (!navigator.clipboard) return;
-      navigator.clipboard.writeText(D.agent_prompt).then(function () { btn.textContent = "Copied"; setTimeout(function () { btn.textContent = "Copy prompt"; }, 1600); });
+
+  /* 1. AI agent prompt panel */
+  var hashId = decodeURIComponent(location.hash.slice(1));
+  var initialSetting = setting(hashId) ? hashId : D.benchmark;
+  var initialAgentTarget = setting(hashId) ? hashId : "any";
+  var agentSel = document.getElementById("agent-setting");
+  var modeShort = document.getElementById("mode-short"), modeFull = document.getElementById("mode-full");
+  var promptBox = document.getElementById("prompt"), copyPromptBtn = document.getElementById("copy-prompt");
+  var promptMode = "short";
+  if (agentSel && promptBox) {
+    clear("agent-setting");
+    agentSel.append(h("option", { value: "any", text: "Any setting (open progress)" }));
+    D.settings.forEach(function (st) {
+      agentSel.append(h("option", { value: st.id, text: settingLabel(st) }));
     });
+    agentSel.value = initialAgentTarget;
+    function updatePrompt() {
+      promptBox.textContent = buildAgentPrompt(agentSel.value, promptMode);
+      modeShort.setAttribute("aria-pressed", String(promptMode === "short"));
+      modeFull.setAttribute("aria-pressed", String(promptMode === "full"));
+    }
+    agentSel.addEventListener("change", updatePrompt);
+    modeShort.addEventListener("click", function () { promptMode = "short"; updatePrompt(); });
+    modeFull.addEventListener("click", function () { promptMode = "full"; updatePrompt(); });
+    copyPromptBtn.addEventListener("click", function () { copyText(promptBox.textContent, copyPromptBtn, "Copy prompt"); });
+    updatePrompt();
   }
+
+  /* 2. Settings reference table */
+  var stb = clear("settings-rows");
+  D.settings.forEach(function (st) {
+    var rec = recordOf(st), lb = st.lower_bounds;
+    var pick = h("button", { class: "btn", type: "button", text: "Use in prompt" });
+    pick.addEventListener("click", function () {
+      if (agentSel) { agentSel.value = st.id; agentSel.dispatchEvent(new Event("change")); }
+      var sec = document.getElementById("agent");
+      if (sec && !sec.hidden) sec.scrollIntoView();
+    });
+    stb.append(h("tr", null,
+      h("td", null, h("code", { text: st.id })),
+      h("td", { class: "num", text: String(st.k) }),
+      h("td", { class: "num", text: String(st.sigma) }),
+      valueCell(rec ? shortCost(rec.result.cost) : "none", rec ? "J(f) = " + fmtCost(rec.result.cost) : null),
+      valueCell(fmtBound(lb.best_value)),
+      h("td", { class: "nowrap" }, pick, " ", h("a", { href: "leaderboard.html#" + st.id, text: "Leaderboard" }))));
+  });
+  alignValues(stb);
+
+  /* 3. Interactive browser validator, metadata helper & GitHub submitter */
+  var ta = document.getElementById("sub-json");
+  var fileInput = document.getElementById("sub-file");
+  var dropZone = document.getElementById("sub-drop");
+  var loadExBtn = document.getElementById("sub-load-example");
+  var clearBtn = document.getElementById("sub-clear");
+  var statusBox = document.getElementById("sub-status");
+  var ghBtn = document.getElementById("sub-github");
+  var dlBtn = document.getElementById("sub-download");
+  var cpBtn = document.getElementById("sub-copy");
+  var noteEl = document.getElementById("sub-submit-note");
+  var meta = {
+    setting: document.getElementById("meta-setting"),
+    date: document.getElementById("meta-date"),
+    name: document.getElementById("meta-name"),
+    authors: document.getElementById("meta-authors"),
+    method: document.getElementById("meta-method"),
+    ai: document.getElementById("meta-ai"),
+    sourceUrl: document.getElementById("meta-source-url"),
+    claimed: document.getElementById("meta-claimed")
+  };
+  D.settings.forEach(function (st) {
+    meta.setting.append(h("option", { value: st.id, text: settingLabel(st) }));
+  });
+  meta.setting.value = initialSetting;
+  meta.date.value = todayISO();
+
+  var validState = null;  /* { sub, st, pw, slug, jsonText, issueUrl, direct } */
+  var syncingMeta = false;
+
+  function fillMetaFromSub(sub) {
+    syncingMeta = true;
+    var st = findSettingByParams(sub.setting);
+    if (st) meta.setting.value = st.id;
+    meta.date.value = typeof sub.date === "string" ? sub.date : todayISO();
+    meta.name.value = typeof sub.name === "string" ? sub.name : "";
+    meta.authors.value = Array.isArray(sub.authors) ? sub.authors.join(", ") : "";
+    meta.method.value = typeof sub.method === "string" ? sub.method : "";
+    meta.ai.value = typeof sub.ai_assistance === "string" ? sub.ai_assistance : "";
+    meta.sourceUrl.value = sub.source && typeof sub.source.url === "string" ? sub.source.url : "";
+    meta.claimed.value = isFiniteNum(sub.claimed_cost) ? String(sub.claimed_cost) : "";
+    syncingMeta = false;
+  }
+  function applyMetaToJson() {
+    if (syncingMeta) return;
+    var raw = ta.value.trim(), obj = null;
+    if (raw) {
+      try { obj = JSON.parse(raw); } catch (e) { return; }
+    }
+    if (!obj || typeof obj !== "object" || Array.isArray(obj)) obj = {};
+    if (!obj.controller && obj.type) {
+      obj = { controller: obj };
+    }
+    var st = setting(meta.setting.value) || setting(D.benchmark);
+    var out = {
+      schema: "witsenhausen-controller/v1",
+      name: meta.name.value.trim() || obj.name || "My controller",
+      authors: meta.authors.value.trim()
+        ? meta.authors.value.split(",").map(function (s) { return s.trim(); }).filter(Boolean)
+        : (Array.isArray(obj.authors) && obj.authors.length ? obj.authors : ["Your Name"]),
+      date: meta.date.value.trim() || todayISO(),
+      setting: { k: st.k, sigma: st.sigma }
+    };
+    if (meta.method.value.trim()) out.method = meta.method.value.trim();
+    if (meta.ai.value.trim()) out.ai_assistance = meta.ai.value.trim();
+    if (meta.sourceUrl.value.trim()) {
+      out.source = { kind: (obj.source && obj.source.kind) || "code", url: meta.sourceUrl.value.trim() };
+    } else if (obj.source) {
+      out.source = obj.source;
+    }
+    var cl = meta.claimed.value.trim();
+    if (cl !== "") {
+      var cn = Number(cl);
+      out.claimed_cost = isFinite(cn) ? cn : cl;
+    }
+    if (obj.short_name) out.short_name = obj.short_name;
+    if (obj.ported_by) out.ported_by = obj.ported_by;
+    if (obj.verified_on) out.verified_on = obj.verified_on;
+    if (obj.notes) out.notes = obj.notes;
+    if (obj.controller) out.controller = obj.controller;
+    ta.value = JSON.stringify(out, null, 2);
+    validateAndRender(false);
+  }
+  Object.keys(meta).forEach(function (k) {
+    meta[k].addEventListener("change", applyMetaToJson);
+    if (meta[k].tagName === "INPUT") meta[k].addEventListener("input", applyMetaToJson);
+  });
+
+  function buildIssueAction(sub, st, slug, jsonText) {
+    var repo = (D.site.repo_url || "").replace(/\/$/, "");
+    if (!repoConfigured()) return { url: null, direct: false };
+    var title = "[Submission] " + st.id + ": " + sub.name;
+    var base = repo + "/issues/new?template=submit-controller.yml&labels=submission" +
+      "&title=" + encodeURIComponent(title) +
+      "&setting=" + encodeURIComponent(issueSettingOption(st)) +
+      "&slug=" + encodeURIComponent(slug);
+    var directUrl = base + "&json=" + encodeURIComponent(jsonText);
+    if (directUrl.length <= 7500) return { url: directUrl, direct: true };
+    var attachMsg = "Large controller file (" + (jsonText.length / 1024).toFixed(1) + " KB). Drag and drop the downloaded " + slug + ".json file below:\n";
+    return { url: base + "&json=" + encodeURIComponent(attachMsg), direct: false };
+  }
+  function triggerDownload(filename, text) {
+    var blob = new Blob([text], { type: "application/json;charset=utf-8" });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 2000);
+  }
+  function setButtons(enabled) {
+    ghBtn.disabled = !enabled || !repoConfigured();
+    dlBtn.disabled = !enabled;
+    cpBtn.disabled = !enabled;
+  }
+  function validateAndRender(syncMeta) {
+    var raw = ta.value.trim();
+    validState = null;
+    contribPreviewState = null;
+    if (!raw) {
+      statusBox.className = "sub-status idle";
+      statusBox.textContent = "";
+      statusBox.append(h("p", { math: "Drop or paste a controller JSON to validate it and preview $x_1 = f(x_0)$ against the current record." }));
+      renderPreviewOverlay(null, null);
+      setButtons(false);
+      ghBtn.textContent = "Verify & submit via GitHub →";
+      return;
+    }
+    var obj;
+    try {
+      obj = JSON.parse(raw);
+    } catch (e) {
+      statusBox.className = "sub-status err";
+      statusBox.textContent = "";
+      statusBox.append(h("p", { class: "status-title", text: "Invalid JSON syntax" }), h("p", { text: String(e.message || e) }));
+      renderPreviewOverlay(null, null);
+      setButtons(false);
+      return;
+    }
+    /* Convenience: if the user pasted a bare controller object, wrap it with the metadata fields. */
+    if (obj && typeof obj === "object" && !Array.isArray(obj) && !obj.controller && typeof obj.type === "string") {
+      var st0 = setting(meta.setting.value) || setting(D.benchmark);
+      obj = {
+        schema: "witsenhausen-controller/v1",
+        name: meta.name.value.trim() || "My controller",
+        authors: meta.authors.value.trim() ? meta.authors.value.split(",").map(function (s) { return s.trim(); }).filter(Boolean) : ["Your Name"],
+        date: meta.date.value.trim() || todayISO(),
+        setting: { k: st0.k, sigma: st0.sigma },
+        method: meta.method.value.trim() || "Describe how this controller was found",
+        controller: obj
+      };
+      ta.value = JSON.stringify(obj, null, 2);
+      document.getElementById("sub-meta-box").open = true;
+    }
+    if (syncMeta) fillMetaFromSub(obj);
+    var res = validateSubmissionObj(obj);
+    if (res.errors.length) {
+      statusBox.className = "sub-status err";
+      statusBox.textContent = "";
+      var ulErr = h("ul");
+      res.errors.forEach(function (msg) { ulErr.append(h("li", { text: msg })); });
+      statusBox.append(h("p", { class: "status-title", text: res.errors.length === 1 ? "1 validation problem" : res.errors.length + " validation problems" }), ulErr);
+      renderPreviewOverlay(res.pw, res.st);
+      if (res.pw && res.st) contribPreviewState = { pw: res.pw, st: res.st };
+      setButtons(false);
+      return;
+    }
+    var jsonText = JSON.stringify(obj, null, 1) + "\n";
+    var slug = slugify(obj.name);
+    var issue = buildIssueAction(obj, res.st, slug, jsonText);
+    validState = { sub: obj, st: res.st, pw: res.pw, slug: slug, jsonText: jsonText, issueUrl: issue.url, direct: issue.direct };
+    contribPreviewState = { pw: res.pw, st: res.st };
+    statusBox.className = "sub-status ok";
+    statusBox.textContent = "";
+    var kb = (jsonText.length / 1024).toFixed(1);
+    var summary = res.st.id + " · " + res.kind + " · " + res.nPieces.toLocaleString("en-US") + " piece" + (res.nPieces === 1 ? "" : "s") +
+      " · " + (res.odd ? "odd" : "non-odd") + " · " + kb + " KB";
+    statusBox.append(
+      h("p", { class: "status-title", text: "Valid witsenhausen-controller/v1 submission" }),
+      h("p", { class: "status-meta", text: summary })
+    );
+    if (!issue.direct && issue.url) {
+      statusBox.append(h("p", { class: "status-warn", text: "Large file: clicking Submit will download " + slug + ".json and open the GitHub form so you can drag-and-drop it." }));
+    }
+    res.warnings.forEach(function (w) { statusBox.append(h("p", { class: "status-warn", text: w })); });
+    renderPreviewOverlay(res.pw, res.st);
+    setButtons(true);
+    ghBtn.textContent = issue.direct ? "Verify & submit via GitHub →" : "Download & open GitHub form →";
+  }
+
+  ta.addEventListener("input", function () { validateAndRender(true); });
+  fileInput.addEventListener("change", function () {
+    var f = fileInput.files && fileInput.files[0];
+    if (!f) return;
+    var reader = new FileReader();
+    reader.onload = function () { ta.value = String(reader.result || ""); validateAndRender(true); };
+    reader.readAsText(f);
+    fileInput.value = "";
+  });
+  ["dragenter", "dragover"].forEach(function (ev) {
+    dropZone.addEventListener(ev, function (e) { e.preventDefault(); dropZone.classList.add("over"); });
+  });
+  ["dragleave", "drop"].forEach(function (ev) {
+    dropZone.addEventListener(ev, function (e) { e.preventDefault(); dropZone.classList.remove("over"); });
+  });
+  dropZone.addEventListener("drop", function (e) {
+    var f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+    if (!f) return;
+    var reader = new FileReader();
+    reader.onload = function () { ta.value = String(reader.result || ""); validateAndRender(true); };
+    reader.readAsText(f);
+  });
+  loadExBtn.addEventListener("click", function () {
+    var ex = JSON.parse(D.example);
+    ex.date = todayISO();
+    ta.value = JSON.stringify(ex, null, 2);
+    validateAndRender(true);
+  });
+  clearBtn.addEventListener("click", function () {
+    ta.value = "";
+    validateAndRender(false);
+  });
+  ghBtn.addEventListener("click", function () {
+    if (!validState || !validState.issueUrl) return;
+    if (!validState.direct) {
+      triggerDownload(validState.slug + ".json", validState.jsonText);
+      noteEl.textContent = "Downloaded " + validState.slug + ".json. Drag it into the Controller JSON box on the GitHub page that just opened, then click Submit new issue.";
+    }
+    window.open(validState.issueUrl, "_blank", "noopener");
+  });
+  dlBtn.addEventListener("click", function () {
+    if (!validState) return;
+    triggerDownload(validState.slug + ".json", validState.jsonText);
+  });
+  cpBtn.addEventListener("click", function () {
+    if (!validState) return;
+    copyText(validState.jsonText, cpBtn, "Copy JSON");
+  });
+
+  /* 4. Open targets list */
   var st = setting(D.benchmark), rec = recordOf(st), bestRep = bestClaim(D.benchmark);
   var first = ["A verified cost below the benchmark record, $" + shortCost(rec.result.cost) + "$, by the margin of the ", { href: "verification.html#record-rule", text: "record rule" }, "."];
   if (bestRep && bestRep.reported_cost < rec.result.cost) first.push(" In particular, a controller file that reproduces the $" + fmtReported(bestRep) + "$ claimed by " +
@@ -810,6 +1413,15 @@ function renderContribute() {
   ].forEach(function (parts) { ul.append(h("li", null, rich(parts))); });
 }
 
+/* Wire generic copy buttons on code blocks across all pages */
+document.querySelectorAll("[data-copy-target]").forEach(function (btn) {
+  var id = btn.getAttribute("data-copy-target"), idle = btn.textContent;
+  btn.addEventListener("click", function () {
+    var target = document.getElementById(id);
+    if (target) copyText(target.textContent, btn, idle);
+  });
+});
+
 /* ---------- start ---------- */
 var redraw = null, recolor = null;  /* redraw: after a resize; recolor: after the theme changes */
 if (D) {
@@ -817,7 +1429,7 @@ if (D) {
   else if (PAGE === "leaderboard") { initLeaderboard(); recolor = renderBoard; }
   else if (PAGE === "history") { renderHistory(); redraw = recolor = renderHistoryCharts; }
   else if (PAGE === "theory") renderTheory();
-  else if (PAGE === "contribute") renderContribute();
+  else if (PAGE === "contribute") { renderContribute(); redraw = recolor = redrawContribPreview; }
 }
 if (redraw) {
   var lastW = window.innerWidth, timer = null;

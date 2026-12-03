@@ -1,0 +1,60 @@
+name: Submit a controller
+description: Submit a Witsenhausen controller JSON file for automatic verification by the reference evaluator.
+title: "[Submission] "
+labels: ["submission"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Submit a controller in `witsenhausen-controller/v1` format. Within about a minute, GitHub Actions will verify your file with the unmodified reference evaluator on `main`, post your exact score here, and open a pull request for maintainer review.
+
+        Need to validate or preview your controller first? Use the browser validator at <https://hassanmunif.github.io/witsenhausen-leaderboard/contribute.html>.
+
+  - type: dropdown
+    id: setting
+    attributes:
+      label: Setting
+      description: Parameter setting (k, sigma) for this controller.
+      options:
+        - "k0.20_s5 (Benchmark: k = 0.2, sigma = 5)"
+        - "k0.10_s5 (k = 0.1, sigma = 5)"
+        - "k0.30_s5 (k = 0.3, sigma = 5)"
+        - "k0.40_s5 (k = 0.4, sigma = 5)"
+        - "k0.50_s5 (k = 0.5, sigma = 5)"
+    validations:
+      required: true
+
+  - type: input
+    id: slug
+    attributes:
+      label: Filename slug (optional)
+      description: Preferred filename stem under submissions/<setting>/ (lowercase letters, digits, hyphens). Derived from the controller name if left blank.
+      placeholder: my-sloped-steps
+    validations:
+      required: false
+
+  - type: textarea
+    id: json
+    attributes:
+      label: Controller JSON
+      description: Paste your witsenhausen-controller/v1 JSON below, or drag and drop a .json file into this box for large tables.
+      placeholder: |
+        {
+          "schema": "witsenhausen-controller/v1",
+          "name": "My sloped steps",
+          "authors": ["Your Name"],
+          "date": "2026-12-03",
+          "setting": {"k": 0.2, "sigma": 5.0},
+          "method": "How you found it, in one sentence",
+          "controller": { ... }
+        }
+    validations:
+      required: true
+
+  - type: textarea
+    id: notes
+    attributes:
+      label: Additional context (optional)
+      description: Link to a paper or code, note whether this reproduces a claimed paper cost, or note if this updates an earlier entry of yours.
+    validations:
+      required: false

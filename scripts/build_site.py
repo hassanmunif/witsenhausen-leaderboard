@@ -68,16 +68,27 @@ EXAMPLE = {
     },
 }
 
-AGENT_PROMPT = """Goal: beat the verified record on Witsenhausen's counterexample.
+AGENT_PROMPT = """Goal: make verified progress on Witsenhausen's counterexample (beat a standing verified record, reproduce an unverified published claim, or tighten a proven lower bound).
 
-Problem: x0 ~ N(0, sigma^2) and w ~ N(0, 1) are independent. The first controller sets x1 = f(x0); the second sees y = x1 + w. The cost is J(f) = k^2 E[(x1 - x0)^2] + E[(x1 - E[x1 | y])^2]. Benchmark: k = 0.2, sigma = 5. Current verified record: {record} (see data/results.json).
+Problem: x0 ~ N(0, sigma^2) and w ~ N(0, 1) are independent. The first controller sets x1 = f(x0); the second sees y = x1 + w and always uses the optimal conditional mean g*(y) = E[x1 | y]. Minimize J(f) = k^2 E[(x1 - x0)^2] + E[(x1 - g*(y))^2].
+Check the latest standing records and lower bounds in data/results.json (or {api_url}) and unverified claims in data/literature.json.
 
 1. Clone {repo} and run: pip install -r requirements.txt
-2. Score candidates only with witsenhausen.evaluate(f, k, sigma). Build f with witsenhausen.odd_piecewise_affine(...) or witsenhausen.PiecewiseAffine(...). Do not edit the evaluator or the tests.
-3. A new record must beat {record} by more than 1e-9 plus both error estimates.
-4. If you beat it, write submissions/k0.20_s5/<your-name>.json (schema witsenhausen-controller/v1, with "method", "claimed_cost" and "ai_assistance", one sentence naming the AI model and what it did), run python scripts/score_all.py --check, and open a pull request.
-5. If you do not beat it, report the best verified cost you reached and what you tried.
+2. Read README.md and inspect scripts/optimize_reference.py (the standing baseline).
+3. Score candidates only with witsenhausen.evaluate(f, k, sigma). Build f with witsenhausen.odd_piecewise_affine(...), witsenhausen.PiecewiseAffine(...), or witsenhausen.from_points(...). You may use check=False during fast search, but verify final candidates with check=True. Do not edit witsenhausen/, tests/, scripts/, or data/results.json in a controller submission.
+4. A new record must beat the standing verified record in data/results.json by strictly more than 1e-9 plus both error estimates (<= 100,000 pieces, error estimate <= 1e-6).
+5. Save your controller to submissions/<setting-id>/<your-slug>.json (schema witsenhausen-controller/v1, with today's YYYY-MM-DD "date", "method", "claimed_cost", and "ai_assistance" naming the AI model and what it did).
+6. Run python scripts/score_all.py --check and open a pull request (or submit the validated JSON at {contribute_url}).
+7. If you do not beat a record, report the best verified cost reached and what you tried.
 """
+
+LIMITS = {
+    "max_pieces": 100_000,
+    "max_nodes": 5_000_000,
+    "max_work": 1_000_000_000,
+    "max_error": 1e-6,
+    "claim_tolerance": 1e-6,
+}
 
 
 def compact_json(obj, indent=2):
@@ -119,6 +130,8 @@ def repo_configured(url: str) -> bool:
 def nav_html(current: str) -> str:
     links = []
     for p in PAGES[1:]:
+        if p["slug"] == "contribute":
+            continue  # Contribute is shown as a dedicated action button on the right of the top bar
         here = ' aria-current="page"' if p["slug"] == current else ""
         links.append(f'<a href="{p["slug"]}.html"{here}>{html.escape(p["nav"])}</a>')
     return "\n      ".join(links)
@@ -157,22 +170,194 @@ def social_html(site: dict, page: dict, title: str) -> str:
     ])
 
 
+def build_api_leaderboard(site: dict, results: dict, literature: list) -> dict:
+    """Compact machine-readable leaderboard JSON (omits large plot sample arrays)."""
+    base = site.get("site_url", "").rstrip("/")
+    settings_out = []
+    for s in results["settings"]:
+        entries = []
+        for e in s["entries"]:
+            steps = e.get("steps") or {}
+            entries.append({
+                "id": e["id"],
+                "file": e["file"],
+                "sha256": e["sha256"],
+                "name": e["name"],
+                "short_name": e.get("short_name"),
+                "authors": e["authors"],
+                "ported_by": e.get("ported_by"),
+                "date": e["date"],
+                "verified_on": e.get("verified_on"),
+                "method": e.get("method", ""),
+                "ai_assistance": e.get("ai_assistance"),
+                "source": e.get("source", {}),
+                "rank": e["rank"],
+                "tied": e["tied"],
+                "is_record": e["is_record"],
+                "result": e["result"],
+                "steps_summary": {"odd": steps.get("odd"), "n_steps": steps.get("n_steps")},
+            })
+        settings_out.append({
+            "id": s["id"],
+            "k": s["k"],
+            "sigma": s["sigma"],
+            "label": s.get("label", ""),
+            "description": s.get("description", ""),
+            "record_id": s["record_id"],
+            "gap": s["gap"],
+            "lower_bounds": s["lower_bounds"],
+            "entries": entries,
+        })
+    return {
+        "generated_at": results["generated_at"],
+        "evaluator_version": results["evaluator_version"],
+        "site_url": base + "/" if base else "",
+        "repo_url": site.get("repo_url", ""),
+        "schema_url": (f"{base}/schemas/witsenhausen-controller-v1.schema.json" if base else "schemas/witsenhausen-controller-v1.schema.json"),
+        "record_rule": results["record_rule"],
+        "limits": LIMITS,
+        "benchmark": results["benchmark"],
+        "settings": settings_out,
+        "literature": literature,
+    }
+
+
+def build_llms_txt(site: dict, results: dict, literature: list) -> str:
+    """Single-file entry point for AI agents following the llms.txt convention."""
+    base = site.get("site_url", "").rstrip("/")
+    repo = site.get("repo_url", "").rstrip("/")
+    tol = results["record_rule"]["tolerance"]
+    lines = [
+        f"# {site['title']}",
+        "",
+        f"> {site.get('tagline', 'Verified leaderboard for Witsenhausen’s counterexample.')}",
+        "",
+        "Every verified cost is recomputed from a declarative JSON controller file by a single open Python evaluator (`witsenhausen/evaluator.py`). No submitted code is executed.",
+        "",
+        "## Links",
+        f"- Site: {base}/" if base else "- Site: index.html",
+        f"- Contribute / browser validator: {base}/contribute.html" if base else "- Contribute: contribute.html",
+        f"- Machine-readable leaderboard JSON: {base}/api/leaderboard.json" if base else "- Leaderboard JSON: api/leaderboard.json",
+        f"- Submission JSON Schema: {base}/schemas/witsenhausen-controller-v1.schema.json" if base else "- Schema: schemas/witsenhausen-controller-v1.schema.json",
+        f"- Repository: {repo}" if repo else "",
+        f"- Issue submission form: {repo}/issues/new?template=submit-controller.yml" if repo else "",
+        "",
+        "## Problem definition",
+        "- Independent random variables: `x0 ~ N(0, sigma^2)`, `w ~ N(0, 1)`.",
+        "- First controller sets `x1 = f(x0)`. Second controller observes `y = x1 + w` and always uses the optimal conditional mean `g*(y) = E[x1 | y]`.",
+        "- Objective to minimize: `J(f) = k^2 * E[(f(x0) - x0)^2] + E[(f(x0) - g*(y))^2]`.",
+        "- A submission only specifies `f`; the evaluator always computes `g*`.",
+        "",
+        "## Current standings (verified records and proven lower bounds)",
+        f"Scores generated: `{results['generated_at']}` (evaluator `v{results['evaluator_version']}`).",
+        f"Record rule: a new record must beat the standing record by strictly more than `{tol:g}` plus both error estimates.",
+        "",
+        "| Setting ID | k | sigma | Best verified cost | Error est. | Record holder | Best proven lower bound | Gap |",
+        "|---|---:|---:|---:|---:|---|---:|---:|",
+    ]
+    for s in results["settings"]:
+        rec = next((e for e in s["entries"] if e["id"] == s["record_id"]), None)
+        lb = s["lower_bounds"]["best_value"]
+        if rec:
+            r = rec["result"]
+            gap = f"{r['cost'] / lb:.2f}x" if lb > 0 else "-"
+            holder = f"{rec['id']} ({', '.join(rec['authors'])})"
+            lines.append(
+                f"| `{s['id']}` | {s['k']} | {s['sigma']} | `{r['cost']:.12f}` | `{r['error_estimate']:.1e}` | {holder} | `{lb:.5g}` | {gap} |"
+            )
+        else:
+            lines.append(f"| `{s['id']}` | {s['k']} | {s['sigma']} | (none) | - | - | `{lb:.5g}` | - |")
+
+    open_claims = [r for r in literature if not r.get("verified_by") and not r.get("disputed")]
+    if open_claims:
+        lines += [
+            "",
+            "## Unverified published claims (reproduction targets)",
+            "Submitting a controller file that reproduces any of these published costs is also a high-value contribution:",
+            "",
+        ]
+        for r in sorted(open_claims, key=lambda x: (x["setting"], x["reported_cost"])):
+            lines.append(
+                f"- `{r['setting']}`: `{r['reported_as']}` by {r['authors']} ({r['year']}), {r['method']} ({r['url']})"
+            )
+
+    lines += [
+        "",
+        "## Quickstart for AI agents",
+        "```bash",
+        f"git clone {repo}" if repo else "# clone the repository",
+        "cd witsenhausen-leaderboard",
+        "pip install -r requirements.txt",
+        "python -m witsenhausen score submissions/k0.20_s5/reference-curved-steps.json",
+        "python scripts/score_all.py --check",
+        "```",
+        "",
+        "- Read `README.md` and inspect `scripts/optimize_reference.py` (the standing JAX L-BFGS curved-step baseline; currently 8 sub-pieces/step at `k = 0.2` and 4 sub-pieces/step at `k = 0.1, 0.3, 0.4, 0.5`).",
+        "- Build controllers with `witsenhausen.odd_piecewise_affine(...)`, `witsenhausen.PiecewiseAffine(...)`, or `witsenhausen.from_points(...)`.",
+        "- Score candidates with `witsenhausen.evaluate(f, k, sigma)` (you may pass `check=False` during inner loops, then verify final candidates with default `check=True`).",
+        "- Avoid `< 10 sigma` noise truncation during optimization: cutting at `5 sigma` underestimates step-controller costs by ~`2.5e-5` (see `notes/tseng-tang-2017.md`).",
+        "- Proven lower bounds live in `witsenhausen/bounds.py`; tightening a proven lower bound (via PR with a reference or proof) is also a major open target.",
+        "",
+        "## Submission format (`witsenhausen-controller/v1`)",
+        "Place your file at `submissions/<setting-id>/<your-slug>.json`.",
+        "- Required fields: `schema` (`\"witsenhausen-controller/v1\"`), `name`, `authors` (non-empty list of strings), `date` (today's `YYYY-MM-DD`, never future-dated), `setting` (`{\"k\": ..., \"sigma\": ...}`), `controller`.",
+        "- Recommended fields: `method` (one sentence), `source` (`{\"kind\": \"code\"|\"paper\"|\"preprint\"|\"other\", \"url\": \"...\"}`), `claimed_cost` (must agree with reference evaluator within `1e-6`), and `ai_assistance` (one sentence naming the AI model and what it did).",
+        "- Supported `controller.type` values:",
+        "  - `linear`: `{\"type\": \"linear\", \"gain\": <float>}`",
+        "  - `piecewise_affine`: `breakpoints` (n-1 strictly increasing), `intercepts` (n), `slopes` (n)",
+        "  - `odd_piecewise_affine`: positive `breakpoints` (0 < p_1 < ... < p_m), `intercepts` (m+1), `slopes` (m+1), extended by `f(-x) = -f(x)`",
+        "  - `points`: `x`, `y` (strictly increasing `x`), optional `odd` (starts at `(0, 0)`), `extrapolation` (`\"linear\"` or `\"constant\"`)",
+        "- Acceptance limits: `<= 100,000` pieces, `<= 5,000,000` quadrature nodes, `pieces * nodes <= 10^9`, error estimate `<= 1e-6` (relative above 1), `|claimed_cost - verified_cost| <= 1e-6`.",
+        "",
+        "## Hard rules",
+        "1. Do NOT modify `witsenhausen/`, `tests/`, `scripts/`, `data/bounds.json`, or `data/results.json` in a controller submission PR.",
+        "2. Always run `python scripts/score_all.py --check` before submitting.",
+        "",
+        "## How to submit (automatic verification)",
+        "1. **GitHub Pull Request**: add `submissions/<setting-id>/<slug>.json` and open a PR; CI verifies automatically.",
+        "2. **GitHub Issue / Web Submit**: submit the JSON via the browser validator at `contribute.html` or open a GitHub Issue with the `submission` label; GitHub Actions scores it automatically in ~1 minute, comments the exact verified cost, and opens a PR for maintainer merge.",
+        "3. **Inclusion policy**: Every valid submission is verified automatically. The leaderboard table lists new records/ties, reproductions of unverified papers, and distinct methods/controller families (one best entry per method/team per setting).",
+        "",
+    ]
+    return "\n".join(line for line in lines if line is not None)
+
+
+def build_robots_txt(site: dict) -> str:
+    base = site.get("site_url", "").rstrip("/")
+    lines = ["User-agent: *", "Allow: /"]
+    if re.match(r"^https?://", base):
+        lines.append(f"Sitemap: {base}/sitemap.xml")
+    return "\n".join(lines) + "\n"
+
+
+def build_sitemap_xml(site: dict, generated_at: str) -> str:
+    base = site.get("site_url", "").rstrip("/")
+    if not re.match(r"^https?://", base):
+        return ""
+    lastmod = generated_at.split("T")[0]
+    urls = [f"{base}/" if p["slug"] == "index" else f"{base}/{p['slug']}.html" for p in PAGES]
+    urls.append(f"{base}/llms.txt")
+    body = "\n".join(f"  <url><loc>{html.escape(u)}</loc><lastmod>{html.escape(lastmod)}</lastmod></url>" for u in urls)
+    return '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + body + "\n</urlset>\n"
+
+
 def main():
     site = load(ROOT / "data" / "site.json")
     results = load(ROOT / "data" / "results.json")
     literature = load(ROOT / "data" / "literature.json")["results"]
     theory = load(ROOT / "data" / "theory.json")["entries"]
 
-    bench = next(s for s in results["settings"] if s["id"] == results["benchmark"])
-    record = next((e for e in bench["entries"] if e["id"] == bench["record_id"]), None)
-    record_txt = f"{record['result']['cost']:.9f}" if record else "(none yet)"
     repo = site.get("repo_url", "")
+    base_url = site.get("site_url", "").rstrip("/")
+    api_url = f"{base_url}/api/leaderboard.json" if base_url else "api/leaderboard.json"
+    contribute_url = f"{base_url}/contribute.html" if base_url else "contribute.html"
 
     # ---- shared assets ----
     data = {
         "site": {**site, "generated_at": results["generated_at"], "evaluator_version": results["evaluator_version"]},
         "benchmark": results["benchmark"],
         "record_rule": results["record_rule"],
+        "limits": LIMITS,
         "settings": results["settings"],
         "literature": literature,
         "theory": theory,
@@ -181,7 +366,11 @@ def main():
     # The prompt for AI agents is only published when data/site.json says so.
     show_prompt = bool(site.get("show_agent_prompt"))
     if show_prompt:
-        data["agent_prompt"] = AGENT_PROMPT.format(record=record_txt, repo=repo)
+        data["agent_prompt"] = AGENT_PROMPT.format(
+            repo=repo,
+            api_url=api_url,
+            contribute_url=contribute_url,
+        )
     blob = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
     blob = blob.replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
     assets = {
@@ -206,10 +395,11 @@ def main():
             name = f'<a href="{html.escape(author["url"])}" rel="author">{name}</a>'
         footer.append(f'<span class="credit">Created by {name}</span>')
     page_values = {
-        "AGENT_PROMPT": ('  <div>\n    <div class="prehead"><h2>Prompt for an AI agent</h2><button class="btn" id="copy-prompt">Copy prompt</button></div>\n    <pre class="wrapped"><code id="prompt"></code></pre>\n  </div>' if show_prompt else ""),
+        "AGENT_HIDDEN": "" if show_prompt else " hidden",
         "FIGURE_PROBLEM": (WEB / "figures" / "problem.svg").read_text(encoding="utf-8"),
         "FIGURE_PROBLEM_NARROW": (WEB / "figures" / "problem-narrow.svg").read_text(encoding="utf-8"),
         "REPO_URL": html.escape(repo.rstrip("/")),
+        "SITE_URL": html.escape(base_url),
     }
 
     layout = (WEB / "layout.html").read_text(encoding="utf-8")
@@ -223,6 +413,7 @@ def main():
             '<script src="vendor/katex/contrib/auto-render.min.js"></script>',
             f'<script src="assets/site.js?v={v["site.js"]}"></script>']
         here = ' aria-current="page"' if slug == "index" else ""
+        contrib_here = ' aria-current="page"' if slug == "contribute" else ""
         title = site["title"] if slug == "index" else f'{page["title"]} – {site["title"]}'
         out = fill(layout, {
             "TITLE": html.escape(title),
@@ -232,6 +423,7 @@ def main():
             "PAGE": slug,
             "BRAND": f'<a class="brand" href="index.html"{here}>{LOGO}<span>{html.escape(site["title"])}</span></a>',
             "NAV": nav_html(slug),
+            "CONTRIB_LINK": f'<a class="nav-cta" href="contribute.html"{contrib_here}>Contribute</a>',
             "REPO_LINK": repo_link,
             "CONTENT": content.rstrip("\n"),
             "FOOTER": "".join(footer),
@@ -247,8 +439,24 @@ def main():
     (SITE / ".nojekyll").write_text("", encoding="utf-8")
     shutil.copytree(WEB / "vendor", SITE / "vendor", dirs_exist_ok=True)
     shutil.copytree(ROOT / "submissions", SITE / "submissions", dirs_exist_ok=True)
+
+    # Machine-readable endpoints for AI agents and search engines
+    (SITE / "llms.txt").write_text(build_llms_txt(site, results, literature), encoding="utf-8")
+    (SITE / "api").mkdir(exist_ok=True)
+    (SITE / "api" / "leaderboard.json").write_text(
+        json.dumps(build_api_leaderboard(site, results, literature), indent=1, ensure_ascii=False) + "\n",
+        encoding="utf-8",
+    )
+    if (ROOT / "schemas").is_dir():
+        shutil.copytree(ROOT / "schemas", SITE / "schemas", dirs_exist_ok=True)
+    (SITE / "robots.txt").write_text(build_robots_txt(site), encoding="utf-8")
+    sitemap = build_sitemap_xml(site, results["generated_at"])
+    if sitemap:
+        (SITE / "sitemap.xml").write_text(sitemap, encoding="utf-8")
+
     print(f"wrote {len(written)} pages to site/ ({', '.join(written)}), "
-          f"site/assets/ (data.js {len(assets['data.js']) / 1024:.0f} KB), site/vendor/ and site/submissions/")
+          f"site/assets/ (data.js {len(assets['data.js']) / 1024:.0f} KB), "
+          f"site/llms.txt, site/api/leaderboard.json, site/schemas/, site/vendor/ and site/submissions/")
 
 
 if __name__ == "__main__":

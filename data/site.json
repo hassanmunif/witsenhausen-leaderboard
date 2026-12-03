@@ -11,5 +11,5 @@
   "people": {
     "H. Munif": "https://github.com/hassanmunif"
   },
-  "show_agent_prompt": false
+  "show_agent_prompt": true
 }

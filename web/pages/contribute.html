@@ -2,23 +2,163 @@
   <h1>Contribute</h1>
 </header>
 <div class="prose">
-  <p>A submission is one JSON file describing \(f\) as a piecewise-affine function. Nothing else is needed, because the <a href="verification.html">evaluator</a> computes \(g_f\) and the cost. The steps below use GitHub; you can also send the file by email (<a href="about.html#contact">About</a>).</p>
+  <p>A submission is one JSON file describing \(f\) as a piecewise-affine function. Nothing else is needed, because the <a href="verification.html">reference evaluator</a> always computes the optimal second controller \(g_f\) and the exact cost. You can point an AI agent at the problem, validate and submit a file directly from this page, open a pull request on GitHub, or send the file by email (<a href="about.html#contact">About</a>).</p>
 </div>
-<ol class="steps">
-  <li>Fork the repository and add <code>submissions/&lt;setting&gt;/&lt;your-name&gt;.json</code>. The <a href="#formats">controller formats</a> are listed below; the example uses the odd one, which describes \(f\) for \(x \ge 0\) and extends it by \(f(-x) = -f(x)\). If an AI model helped, add <code>"ai_assistance"</code>: one sentence naming the model and what it did. The leaderboard then tags your entry AI-assisted.</li>
-  <li>Run <code>python scripts/score_all.py --check</code> to see your verified cost.</li>
-  <li>Open a pull request. The check re-scores every submission. It fails on malformed files, on controllers too large to evaluate quickly, on costs that cannot be computed reliably, and on a claimed cost that differs from the verified one by more than \(10^{-6}\).</li>
-  <li>After the merge the site rebuilds and your entry appears on the <a href="leaderboard.html">leaderboard</a> with its verified cost.</li>
-</ol>
-<div class="two">
-  <div>
-    <div class="prehead"><h2>Example submission</h2></div>
-    <pre><code id="example"></code></pre>
+<nav class="jump" aria-label="On this page">
+  <a href="#agent">Point an AI agent</a>
+  <a href="#submit">Submit from this page</a>
+  <a href="#policy">What gets listed</a>
+  <a href="#cli">GitHub PR &amp; CLI</a>
+  <a href="#formats">Controller formats</a>
+  <a href="#progress">Open targets</a>
+</nav>
+
+<section id="agent" class="contrib-sec"__AGENT_HIDDEN__>
+  <h2 class="subhead">Point an AI agent</h2>
+  <div class="prose">
+    <p>Copy a prompt below into Claude Code, Codex, Antigravity, Cursor, or any coding agent. The site publishes <a href="llms.txt"><code>llms.txt</code></a>, a live JSON feed (<a href="api/leaderboard.json"><code>api/leaderboard.json</code></a>), and a <a href="schemas/witsenhausen-controller-v1.schema.json">JSON Schema</a> so agents can inspect the current records and rules in one fetch.</p>
   </div>
-__AGENT_PROMPT__
-</div>
+  <div class="agentbar">
+    <div class="field-inline">
+      <label for="agent-setting">Target</label>
+      <select id="agent-setting"></select>
+    </div>
+    <div class="seg" role="group" aria-label="Prompt format">
+      <button type="button" id="mode-short" aria-pressed="true">Short (<code>llms.txt</code>)</button>
+      <button type="button" id="mode-full" aria-pressed="false">Full standalone</button>
+    </div>
+  </div>
+  <div class="prehead">
+    <h3>Prompt for an AI agent</h3>
+    <div class="pretools">
+      <a href="llms.txt">View <code>llms.txt</code></a>
+      <button class="btn" type="button" id="copy-prompt">Copy prompt</button>
+    </div>
+  </div>
+  <pre class="wrapped"><code id="prompt"></code></pre>
+  <ol class="steps after-steps">
+    <li>The agent clones the repository, installs <code>numpy</code> and <code>scipy</code>, and optimizes candidates locally against <code>witsenhausen.evaluate</code>.</li>
+    <li>It verifies the final controller with <code>python scripts/score_all.py --check</code>.</li>
+    <li>It either opens a pull request directly or hands you a <code>.json</code> file that you can validate and submit below.</li>
+  </ol>
+</section>
+
+<section id="submit" class="contrib-sec">
+  <h2 class="subhead">Submit a controller from this page</h2>
+  <div class="prose">
+    <p>Drop, upload, or paste a controller JSON file below. The page checks its schema and plots \(x_1 = f(x_0)\) against the standing record right away (no server or CDN needed), then sends it to GitHub Actions for automatic scoring by the unmodified reference evaluator.</p>
+  </div>
+  <div class="submit-grid">
+    <div class="submit-input">
+      <div class="sub-bar">
+        <label class="btn filebtn">Choose <code>.json</code> file<input type="file" id="sub-file" accept=".json,application/json"></label>
+        <button class="btn" type="button" id="sub-load-example">Load example</button>
+        <button class="btn" type="button" id="sub-clear">Clear</button>
+      </div>
+      <div class="dropzone" id="sub-drop">
+        <textarea id="sub-json" class="json-input" spellcheck="false" rows="16" aria-label="Controller submission JSON" placeholder="Drop a .json file here, paste a witsenhausen-controller/v1 JSON (or a bare controller object), or click Load example…"></textarea>
+      </div>
+      <details class="more meta-editor" id="sub-meta-box">
+        <summary>Edit or fill metadata fields</summary>
+        <div class="meta-grid">
+          <label>Setting
+            <select id="meta-setting"></select>
+          </label>
+          <label>Date (YYYY-MM-DD)
+            <input type="text" id="meta-date" placeholder="2026-12-03" pattern="\d{4}-\d{2}-\d{2}">
+          </label>
+          <label class="span2">Controller name
+            <input type="text" id="meta-name" placeholder="e.g. Curved sloped steps">
+          </label>
+          <label class="span2">Authors (comma-separated)
+            <input type="text" id="meta-authors" placeholder="e.g. A. Researcher, B. Collaborator">
+          </label>
+          <label class="span2">Method (one sentence)
+            <input type="text" id="meta-method" placeholder="How the controller was found">
+          </label>
+          <label class="span2">AI assistance (optional; one sentence naming model and role)
+            <input type="text" id="meta-ai" placeholder="Leave blank if no AI model assisted">
+          </label>
+          <label>Source URL (optional)
+            <input type="url" id="meta-source-url" placeholder="https://github.com/… or https://arxiv.org/…">
+          </label>
+          <label>Claimed cost (optional)
+            <input type="text" id="meta-claimed" inputmode="decimal" placeholder="e.g. 0.166922311">
+          </label>
+        </div>
+      </details>
+    </div>
+
+    <div class="submit-output">
+      <div class="sub-status idle" id="sub-status" role="status" aria-live="polite">
+        <p>Drop or paste a controller JSON to validate it and preview \(x_1 = f(x_0)\) against the current record.</p>
+      </div>
+      <div class="sub-preview-wrap" id="sub-preview-wrap" hidden>
+        <div class="legend preview-legend">
+          <span><span class="key" style="background: var(--s2)"></span>Your controller</span>
+          <span><span class="key" style="background: var(--s1)"></span>Current verified record</span>
+        </div>
+        <div class="chartbox" id="sub-preview"></div>
+      </div>
+      <div class="sub-actions">
+        <button class="button primary" type="button" id="sub-github" disabled>Verify &amp; submit via GitHub →</button>
+        <button class="button" type="button" id="sub-download" disabled>Download <code>.json</code></button>
+        <button class="btn" type="button" id="sub-copy" disabled>Copy JSON</button>
+      </div>
+      <p class="cap sub-hint" id="sub-submit-note">Clicking <em>Verify &amp; submit via GitHub</em> opens a pre-filled GitHub submission issue. Within about a minute, GitHub Actions scores your file with the unmodified evaluator on <code>main</code>, comments with the exact verified cost, and opens a pull request for review. No GitHub account? Download the validated file and email it (<a href="about.html#contact">About</a>).</p>
+    </div>
+  </div>
+</section>
+
+<section id="policy" class="contrib-sec">
+  <h2 class="subhead">What gets verified and listed</h2>
+  <div class="prose">
+    <ul>
+      <li><strong>Automatic verification for every valid submission:</strong> Any controller submitted via GitHub Issue or pull request is scored automatically by the reference evaluator and receives a public verified result (cost to 12 decimals, error estimate, first-stage cost, estimation error, and comparison against the standing record).</li>
+      <li><strong>Leaderboard table inclusion:</strong> The leaderboard lists new verified records or ties under the <a href="verification.html#record-rule">record rule</a>, reproductions of unverified published claims, and distinct methods, parameterizations, or controller families (keeping one best entry per method and team per setting; later improvements update your entry).</li>
+      <li><strong>Review &amp; merge:</strong> Valid issue submissions automatically open a pull request adding only <code>submissions/&lt;setting&gt;/&lt;slug&gt;.json</code>, which is merged after a quick maintainer check and rebuilds the site.</li>
+    </ul>
+  </div>
+</section>
+
+<section id="cli" class="contrib-sec">
+  <h2 class="subhead">GitHub PR &amp; CLI workflow</h2>
+  <div class="prose">
+    <p>If you prefer working from the terminal, or are running an autonomous agent with GitHub access, you can open a pull request directly:</p>
+  </div>
+  <ol class="steps">
+    <li>Fork the repository and add <code>submissions/&lt;setting&gt;/&lt;your-name&gt;.json</code>. Only add or update your submission file; do not edit <code>witsenhausen/</code>, <code>tests/</code>, or commit <code>data/results.json</code>. If an AI model helped, include <code>"ai_assistance"</code>: one sentence naming the model and what it did.</li>
+    <li>Run <code>python scripts/score_all.py --check</code> to verify your exact cost locally.</li>
+    <li>Open a pull request. CI runs the tests, scores the submission, and checks that the claimed cost (if given) matches the verified cost within \(10^{-6}\).</li>
+    <li>After the merge, GitHub Actions rebuilds the site and your entry appears on the <a href="leaderboard.html">leaderboard</a>.</li>
+  </ol>
+
+  <h3 class="subhead-sm">Available settings</h3>
+  <div class="tablewrap"><table class="bt cards" id="settings-table">
+    <thead><tr><th>Folder ID</th><th class="num">\(k\)</th><th class="num">\(\sigma\)</th><th>Best verified</th><th>Lower bound</th><th></th></tr></thead>
+    <tbody id="settings-rows"></tbody>
+  </table></div>
+
+  <div class="two formats-example">
+    <div>
+      <div class="prehead"><h3>Example submission</h3><button class="btn" type="button" data-copy-target="example">Copy</button></div>
+      <pre><code id="example"></code></pre>
+    </div>
+    <div>
+      <div class="prehead"><h3>Table of points</h3><button class="btn" type="button" data-copy-target="points-example">Copy</button></div>
+      <pre><code id="points-example">"controller": {
+  "type": "points",
+  "odd": true,
+  "extrapolation": "constant",
+  "x": [0, 3.2, 3.3, 9.6, 9.7, 16.1, 16.2],
+  "y": [0, 0.2, 6.4, 6.7, 12.9, 13.2, 19.5]
+}</code></pre>
+    </div>
+  </div>
+</section>
+
 <h2 class="subhead" id="formats">Controller formats</h2>
-<div class="prose"><p>Any controller can be submitted. Steps, sloped steps and other functions made of straight pieces are scored exactly; anything else is submitted as a table of points, and the table’s exact cost is what is verified. For a curved \(f\), place the points densely where it bends.</p></div>
+<div class="prose"><p>Any controller can be submitted. Steps, sloped steps and other functions made of straight pieces are scored exactly; anything else is submitted as a table of points, and the table’s exact cost is what is verified. For a curved \(f\), place the points densely where it bends. The full specification is in the <a href="schemas/witsenhausen-controller-v1.schema.json">JSON Schema</a> and the <a href="__REPO_URL__/blob/main/README.md#submitting-a-controller">README</a>.</p></div>
 <div class="tablewrap"><table class="bt cards" id="formats-table">
   <thead><tr><th><code>type</code></th><th>Fields</th><th>Controller \(f\)</th></tr></thead>
   <tbody>
@@ -28,19 +168,6 @@ __AGENT_PROMPT__
     <tr><td><code>points</code></td><td><code>x</code>, <code>y</code>; optional <code>odd</code>, <code>extrapolation</code></td><td>linear interpolation through the table; outside it, <code>"linear"</code> continues the end segments and <code>"constant"</code> holds the end values. With <code>"odd": true</code> the table starts at \((0, 0)\) and \(f(-x) = -f(x)\).</td></tr>
   </tbody>
 </table></div>
-<div class="two formats-example">
-  <div>
-    <div class="prehead"><h2>Table of points</h2></div>
-    <pre><code>"controller": {
-  "type": "points",
-  "odd": true,
-  "extrapolation": "constant",
-  "x": [0, 3.2, 3.3, 9.6, 9.7, 16.1, 16.2],
-  "y": [0, 0.2, 6.4, 6.7, 12.9, 13.2, 19.5]
-}</code></pre>
-  </div>
-</div>
-<div class="prose"><p class="after">The <a href="__REPO_URL__/blob/main/README.md#submitting-a-controller">README</a> specifies every field of a submission file.</p></div>
 
 <h2 class="subhead" id="progress">Open targets</h2>
 <div class="prose"><ul id="targets"></ul></div>

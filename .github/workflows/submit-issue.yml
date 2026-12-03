@@ -1,0 +1,126 @@
+name: Verify issue submission
+
+on:
+  issues:
+    types: [opened, edited, labeled]
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: write
+  issues: write
+  pull-requests: write
+
+concurrency:
+  group: submit-issue-${{ github.event.issue.number }}
+  cancel-in-progress: true
+
+jobs:
+  verify-issue:
+    if: >-
+      contains(github.event.issue.labels.*.name, 'submission') &&
+      github.event.sender.type != 'Bot' &&
+      (
+        (github.event_name == 'issues' && (github.event.action != 'labeled' || github.event.label.name == 'submission')) ||
+        (
+          github.event_name == 'issue_comment' &&
+          github.event.issue.pull_request == null &&
+          startsWith(github.event.comment.body, '/verify')
+        )
+      )
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+
+      - name: Verify submitted controller JSON
+        id: verify
+        env:
+          ISSUE_BODY: ${{ github.event.issue.body }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          ISSUE_AUTHOR: ${{ github.event.issue.user.login }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p /tmp/wl-verify
+          python scripts/verify_issue.py \
+            --comment-out /tmp/wl-verify/comment.md \
+            --meta-out /tmp/wl-verify/meta.json \
+            --submission-out /tmp/wl-verify/submission.json
+          python -c "
+          import json
+          m = json.load(open('/tmp/wl-verify/meta.json', encoding='utf-8'))
+          with open('$GITHUB_OUTPUT', 'a', encoding='utf-8') as out:
+              out.write(f\"valid={'true' if m.get('valid') else 'false'}\n\")
+              out.write(f\"target_path={m.get('target_path', '')}\n\")
+              out.write(f\"verdict={m.get('verdict', '')}\n\")
+          "
+
+      - name: Open or update pull request for valid submission
+        if: steps.verify.outputs.valid == 'true'
+        id: pr
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          TARGET_PATH: ${{ steps.verify.outputs.target_path }}
+        run: |
+          set -euo pipefail
+          BRANCH="submission/issue-${ISSUE_NUMBER}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B "$BRANCH"
+          mkdir -p "$(dirname "$TARGET_PATH")"
+          cp /tmp/wl-verify/submission.json "$TARGET_PATH"
+          git add "$TARGET_PATH"
+          if git diff --cached --quiet; then
+            echo "No file diff to commit."
+          else
+            git commit -m "Add verified controller submission from issue #${ISSUE_NUMBER}"
+            git push --force origin "$BRANCH"
+          fi
+          python -c "
+          import json, os, subprocess
+          m = json.load(open('/tmp/wl-verify/meta.json', encoding='utf-8'))
+          branch = f\"submission/issue-{os.environ['ISSUE_NUMBER']}\"
+          existing = subprocess.run(
+              ['gh', 'pr', 'list', '--head', branch, '--state', 'open', '--json', 'url', '--jq', '.[0].url'],
+              capture_output=True, text=True
+          ).stdout.strip()
+          if existing:
+              subprocess.run(['gh', 'pr', 'edit', existing, '--title', m['pr_title'], '--body', m['pr_body']], check=False)
+              pr_url = existing
+          else:
+              r = subprocess.run(
+                  ['gh', 'pr', 'create', '--base', 'main', '--head', branch, '--title', m['pr_title'], '--body', m['pr_body']],
+                  capture_output=True, text=True
+              )
+              if r.returncode == 0:
+                  pr_url = r.stdout.strip()
+              else:
+                  pr_url = ''
+                  with open('/tmp/wl-verify/comment.md', 'a', encoding='utf-8') as fh:
+                      fh.write('\n> Note: Could not open a pull request automatically (enable *Allow GitHub Actions to create and approve pull requests* in repository Actions settings, or open a PR from branch `' + branch + '`).\n')
+          if pr_url:
+              with open('/tmp/wl-verify/comment.md', 'a', encoding='utf-8') as fh:
+                  fh.write(f'\n**Pull request:** {pr_url}\n')
+          "
+
+      - name: Post verification comment on issue
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          VALID: ${{ steps.verify.outputs.valid }}
+        run: |
+          gh issue comment "$ISSUE_NUMBER" --body-file /tmp/wl-verify/comment.md
+          if [ "$VALID" = "true" ]; then
+            gh label create verified --color "006300" --description "Controller verified by reference evaluator" --force || true
+            gh issue edit "$ISSUE_NUMBER" --add-label verified --remove-label needs-fixes || true
+          else
+            gh label create needs-fixes --color "b42318" --description "Submission needs fixes before verification" --force || true
+            gh issue edit "$ISSUE_NUMBER" --add-label needs-fixes --remove-label verified || true
+          fi

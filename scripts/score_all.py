@@ -22,7 +22,7 @@ import os
 import re
 import sys
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import numpy as np
@@ -68,15 +68,29 @@ def size_problems(f, sigma):
 
 
 def metadata_problems(sub):
-    """Dates are written YYYY-MM-DD. "date" is when the result first appeared (for a controller taken
-    from a paper, the paper's date); the optional "verified_on" is when this repository first scored the
-    file, and "ported_by" names whoever made the file when that is not the authors."""
+    """Dates are written YYYY-MM-DD (valid calendar dates, not in the future). "date" is when
+    the result first appeared (for a controller taken from a paper, the paper's date); the optional
+    "verified_on" is when this repository first scored the file, and "ported_by" names whoever made
+    the file when that is not the authors."""
     problems = []
+    max_date = datetime.now(timezone.utc).date() + timedelta(days=1)  # allow +1 day for UTC+14
+    parsed_dates = {}
     for key in ("date", "verified_on"):
         v = sub.get(key)
-        if (key == "date" or v is not None) and not (isinstance(v, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", v)):
-            problems.append(f"{key} must be a date written YYYY-MM-DD, got {v!r}")
-    if not problems and sub.get("verified_on") is not None and sub["verified_on"] < sub["date"]:
+        if key == "date" or v is not None:
+            if not (isinstance(v, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", v)):
+                problems.append(f"{key} must be a date written YYYY-MM-DD, got {v!r}")
+                continue
+            try:
+                dt = datetime.strptime(v, "%Y-%m-%d").date()
+            except ValueError:
+                problems.append(f"{key} is not a valid calendar date: {v!r}")
+                continue
+            if dt > max_date:
+                problems.append(f"{key} {v!r} cannot be in the future")
+                continue
+            parsed_dates[key] = dt
+    if "date" in parsed_dates and "verified_on" in parsed_dates and parsed_dates["verified_on"] < parsed_dates["date"]:
         problems.append(f"verified_on {sub['verified_on']} is earlier than date {sub['date']}")
     by = sub.get("ported_by")
     if by is not None and not (isinstance(by, str) and by.strip()):
@@ -85,6 +99,10 @@ def metadata_problems(sub):
     ai = sub.get("ai_assistance")
     if ai is not None and not (isinstance(ai, str) and ai.strip()):
         problems.append(f"ai_assistance must be a non-empty string naming the AI model and what it did, got {ai!r}")
+    for key in ("name", "short_name", "method", "ai_assistance", "notes"):
+        val = sub.get(key)
+        if isinstance(val, str) and val.count("$") % 2:
+            problems.append(f"{key} has an odd number of '$' signs (unmatched inline LaTeX)")
     return problems
 
 

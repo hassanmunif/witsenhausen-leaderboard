@@ -68,7 +68,7 @@ for (const it of items) {
 process.stdout.write(JSON.stringify(bad));
 """
 
-NOT_TEXT = {"example", "agent_prompt", "plot", "steps", "result", "sha256", "file"}
+NOT_TEXT = {"example", "agent_prompt", "plot", "steps", "result", "sha256", "file", "limits"}
 VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"}
 
 
@@ -284,6 +284,14 @@ def contribute(page, data, _):
         out.append("#targets lists fewer than three targets")
     if "example" not in page.ids or not page.ids["example"].content().strip():
         out.append("#example is empty")
+    if "sub-json" not in page.ids or "sub-status" not in page.ids:
+        out.append("browser submission validator elements are missing")
+    n_settings = len(rows(page, "settings-rows"))
+    if n_settings != len(data["settings"]):
+        out.append(f"#settings-rows shows {n_settings} settings, expected {len(data['settings'])}")
+    if data.get("site", {}).get("show_agent_prompt"):
+        if "prompt" not in page.ids or not page.ids["prompt"].content().strip():
+            out.append("#prompt is empty")
     return out
 
 
@@ -357,7 +365,7 @@ def check_links(pages, data, problems):
                 problems.append(f"{slug}.html: link {href!r} leads to a file that is not in site/")
                 continue
             other = target.stem if target.suffix == ".html" and target.parent == SITE else None
-            if not frag or other not in pages or (other == "leaderboard" and frag in settings):
+            if not frag or other not in pages or (other in ("leaderboard", "contribute") and frag in settings):
                 continue
             if frag not in pages[other].ids:
                 problems.append(f"{slug}.html: link {href!r} leads to {other}.html, which has no element with id {frag!r}")
@@ -395,6 +403,26 @@ def check_previews(pages, problems):
     return n
 
 
+def check_machine_files(data, problems):
+    """Verify agent-discovery files (llms.txt, api/leaderboard.json, JSON schema, robots.txt)."""
+    n = 0
+    for rel in ("llms.txt", "api/leaderboard.json", "schemas/witsenhausen-controller-v1.schema.json", "robots.txt"):
+        n += 1
+        p = SITE / rel
+        if not p.is_file() or not p.read_text(encoding="utf-8").strip():
+            problems.append(f"{rel} is missing or empty in site/")
+            continue
+        if rel.endswith(".json"):
+            try:
+                parsed = json.loads(p.read_text(encoding="utf-8"))
+            except json.JSONDecodeError as exc:
+                problems.append(f"{rel}: invalid JSON ({exc})")
+                continue
+            if rel == "api/leaderboard.json" and len(parsed.get("settings", [])) != len(data["settings"]):
+                problems.append(f"{rel}: setting count mismatch")
+    return n
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description="Check the built site in site/.")
     ap.add_argument("--strict", action="store_true", help="fail if no browser or no Node.js is found, instead of skipping those checks")
@@ -427,6 +455,7 @@ def main(argv=None):
         pages.setdefault(slug, page)
     print(f"links: {check_links(pages, data, problems)} checked")
     print(f"link previews: {check_previews(pages, problems)} pages checked")
+    print(f"machine files: {check_machine_files(data, problems)} checked")
 
     if problems:
         print(f"\n{len(problems)} problem(s):")

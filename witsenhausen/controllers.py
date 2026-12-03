@@ -135,8 +135,11 @@ def validate_submission(sub: dict) -> list[str]:
         return problems
     if sub["schema"] != SCHEMA:
         problems.append(f"schema must be '{SCHEMA}'")
-    if not isinstance(sub["authors"], list) or not sub["authors"]:
-        problems.append("authors must be a non-empty list")
+    if not isinstance(sub["name"], str) or not sub["name"].strip():
+        problems.append("name must be a non-empty string")
+    if (not isinstance(sub["authors"], list) or not sub["authors"]
+            or not all(isinstance(a, str) and a.strip() for a in sub["authors"])):
+        problems.append("authors must be a non-empty list of non-empty strings")
     setting = sub["setting"]
     if not isinstance(setting, dict) or "k" not in setting or "sigma" not in setting:
         problems.append("setting must have 'k' and 'sigma'")
