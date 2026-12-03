@@ -60,6 +60,7 @@ pre, code, .katex, svg { -webkit-text-stroke: 0; }
 .prose ul { margin: 0 0 0.85em; padding-left: 1.3em; }
 .prose li { margin: 0 0 0.45em; }
 .runin { font-weight: 700; }
+.nowrap { white-space: nowrap; }
 
 /* ---------- top bar: site title and one link per page ---------- */
 .skip { position: absolute; left: -9999px; top: 8px; z-index: 10; background: var(--page); padding: 4px 10px; border: 1px solid var(--rule); }

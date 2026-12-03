@@ -386,8 +386,8 @@ def main():
               f'<span>Scores generated {generated.replace("T", " ").replace("Z", " UTC")}</span>']
     repo_link = ""
     if repo_configured(repo):
-        footer.append(f'<a href="{html.escape(repo)}" rel="noopener">GitHub repo</a>')
-        repo_link = f'<a class="gh" href="{html.escape(repo)}" rel="noopener">Repository</a>'
+        footer.append(f'<a href="{html.escape(repo)}" target="_blank" rel="noopener">GitHub repo</a>')
+        repo_link = f'<a class="gh" href="{html.escape(repo)}" target="_blank" rel="noopener">Repository</a>'
     author = site.get("author") or {}
     if author.get("name"):
         name = html.escape(author["name"])

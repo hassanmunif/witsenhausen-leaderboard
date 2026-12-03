@@ -685,22 +685,28 @@ function historyChart(box, pts, o) {
     svg.append(s("line", { class: "refline", x1: m.l, x2: m.l + iw, y1: Y(r.y), y2: Y(r.y) }));
     svg.append(s("text", { class: "lbl", x: m.l + iw - 4, y: Y(r.y) - 6, "text-anchor": "end", text: r.label }));
   });
-  var rep = pts.filter(function (p) { return p.kind === "reported"; }).sort(function (a, b) { return a.x - b.x || b.y - a.y; });
-  var best = Infinity, d = "", started = false;
-  rep.forEach(function (p) {
-    if (p.y < best) {
-      if (started) d += "L" + X(p.x).toFixed(1) + "," + Y(Math.min(best, o.y[1])).toFixed(1);
-      best = p.y;
-      d += (started ? "L" : "M") + X(p.x).toFixed(1) + "," + Y(Math.min(best, o.y[1])).toFixed(1);
-      started = true;
-    }
-  });
-  if (started) d += "L" + X(o.x[1]).toFixed(1) + "," + Y(best).toFixed(1);
   var clipId = "hc" + Math.random().toString(36).slice(2);
   svg.append(s("clipPath", { id: clipId }, s("rect", { x: m.l, y: m.t - 6, width: iw, height: ih + 12 })));
-  var path = s("path", { d: d, class: "series", "clip-path": "url(#" + clipId + ")" });
-  path.style.stroke = cssVar("--s1");
-  svg.append(path);
+  var yOut = o.y[1] + (o.y[1] - o.y[0]) * 0.25;  /* keeps above-range plateaus safely outside the clip box */
+  function addFrontier(kind, color) {
+    var list = pts.filter(function (p) { return p.kind === kind; }).sort(function (a, b) { return a.x - b.x || b.y - a.y; });
+    var best = Infinity, d = "", started = false;
+    list.forEach(function (p) {
+      if (p.y < best) {
+        if (started) d += "L" + X(p.x).toFixed(1) + "," + Y(Math.min(best, yOut)).toFixed(1);
+        best = p.y;
+        d += (started ? "L" : "M") + X(p.x).toFixed(1) + "," + Y(Math.min(best, yOut)).toFixed(1);
+        started = true;
+      }
+    });
+    if (started) d += "L" + X(o.x[1]).toFixed(1) + "," + Y(Math.min(best, yOut)).toFixed(1);
+    if (!d) return;
+    var path = s("path", { d: d, class: "series", "clip-path": "url(#" + clipId + ")" });
+    path.style.stroke = color;
+    svg.append(path);
+  }
+  addFrontier("reported", cssVar("--s1"));
+  addFrontier("verified", cssVar("--s2"));
   var tip = h("div", { class: "tip", role: "status" });
   plot.append(svg, tip);
   pts.filter(function (p) { return p.y >= o.y[0] && p.y <= o.y[1] && p.x >= o.x[0] && p.x <= o.x[1]; }).forEach(function (p) {
@@ -709,7 +715,7 @@ function historyChart(box, pts, o) {
     var pos = W >= 420 ? o.label(p) : null;
     if (pos) {
       var right = pos.charAt(1) === "r", above = pos.charAt(0) === "a";
-      svg.append(s("text", { class: "lbl", x: X(p.x) + (right ? 11 : -11), y: Y(p.y) + (above ? -8 : 18), "text-anchor": right ? "start" : "end", text: p.short }));
+      svg.append(s("text", { class: "lbl", x: X(p.x) + (right ? 11 : -11), y: Y(p.y) + (above ? -8 : 20), "text-anchor": right ? "start" : "end", text: p.short }));
     }
     var g = s("g", { class: "pt", tabindex: 0, "aria-label": plain(p.label) + ", " + p.year + ": " + p.value + " (" + kind + ")" });
     g.append(s("circle", { class: "hit", cx: X(p.x), cy: Y(p.y), r: 12 }));
@@ -732,15 +738,49 @@ function historyChart(box, pts, o) {
   });
 }
 var HIST = [];
+function yearTicks(lo, hi, step) {
+  var out = [];
+  for (var y = Math.ceil(lo / step) * step; y <= hi; y += step) out.push(y);
+  return out;
+}
+function dateToYear(dateStr) {
+  var p = String(dateStr).split("-").map(Number);
+  if (p.length === 3 && isFinite(p[0]) && isFinite(p[1]) && isFinite(p[2])) {
+    return p[0] + Math.max(0.08, (p[1] - 1) / 12 + (p[2] - 1) / 365);
+  }
+  return (+String(dateStr).slice(0, 4)) + 0.25;
+}
+function zoomBounds(pts, rec) {
+  var hi = 0.16740;
+  var ys = pts.filter(function (p) { return p.x >= 2000 && p.y <= hi; }).map(function (p) { return p.y; });
+  if (rec && rec.result && rec.result.cost < hi) ys.push(rec.result.cost);
+  if (!ys.length) return [0.16685, hi];
+  var minY = Math.min.apply(null, ys);
+  var span = Math.max(hi - minY, 1e-4);
+  var pad = Math.max(0.000045, span * 0.09);
+  var step = Math.pow(10, Math.floor(Math.log10(span)) - 1) * 5;
+  var lo = Math.min(0.16685, Math.floor((minY - pad) / step) * step);
+  lo = +lo.toFixed(6);
+  return [Math.max(0, lo), hi];
+}
+function fmtAxisBound(v) {
+  return v.toFixed(5).replace(/0+$/, function (m, off, s) { return s.slice(off - 1, off) === "." ? "0" : ""; });
+}
 function renderHistoryCharts() {
-  var yNow = new Date().getFullYear(), st = setting(D.benchmark);
-  historyChart(clear("hist-all"), HIST, { x: [1964, yNow + 2], y: [0, 1], xTicks: [1970, 1980, 1990, 2000, 2010, 2020],
+  var maxDataYear = HIST.reduce(function (m, p) { return Math.max(m, Math.floor(p.x)); }, 2026);
+  var yMax = Math.max(new Date().getFullYear(), maxDataYear) + 2;
+  var st = setting(D.benchmark), rec = recordOf(st);
+  historyChart(clear("hist-all"), HIST, { x: [1964, yMax], y: [0, 1], xTicks: yearTicks(1970, yMax - 1, 10),
     aria: "Benchmark costs by year from 1968, claimed and numerically verified",
     refs: [{ y: st.lower_bounds.best_value, label: "proven lower bound " + fmtBound(st.lower_bounds.best_value) }],
     label: function (p) { return p.kind === "reported" && p.year === 1968 ? "ar" : null; } });
+  var zb = zoomBounds(HIST, rec);
+  var loTxt = zb[0].toFixed(5), hiTxt = zb[1].toFixed(5);
+  var rangeEl = document.getElementById("hist-range");
+  if (rangeEl) { rangeEl.textContent = ""; rangeEl.append(tex(loTxt + " \\le J \\le " + hiTxt)); }
   var place = { "mehmetoglu-2014": "bl", "tseng-tang-2017": "br" };
-  historyChart(clear("hist-zoom"), HIST, { x: [2000, yNow + 2], y: [0.16685, 0.16740], xTicks: [2000, 2005, 2010, 2015, 2020, 2025],
-    aria: "Benchmark costs since 2001 between 0.16685 and 0.16740",
+  historyChart(clear("hist-zoom"), HIST, { x: [2000, yMax], y: zb, xTicks: yearTicks(2000, yMax - 1, 5),
+    aria: "Benchmark costs since 2001 between " + fmtAxisBound(zb[0]) + " and " + fmtAxisBound(zb[1]),
     label: function (p) { return p.kind !== "verified" ? (place[p.id] || "ar") : (p.id === st.record_id ? "al" : null); } });
 }
 function renderHistory() {
@@ -750,11 +790,11 @@ function renderHistory() {
     HIST.push({ kind: r.disputed ? "disputed" : "reported", id: r.id, x: r.year, y: r.reported_cost, year: r.year, value: fmtReported(r),
       label: r.authors, short: (r.short || r.authors) + (r.disputed ? ", disputed" : ""), note: r.disputed ? r.disputed.reason : r.method });
   });
-  /* a verified dot sits at the year of the result it recomputes, just right of the paper's own claim. The record
-     is drawn last, so it stays on top of entries of the same year whose dots it covers. */
+  /* a verified dot sits at the date of the controller it recomputes (slightly right of the integer paper year).
+     The record is drawn last, so it stays on top of entries of the same year whose dots it covers. */
   st.entries.slice().sort(function (a, b) { return (a.id === st.record_id) - (b.id === st.record_id); }).forEach(function (e) {
     var yr = +e.date.slice(0, 4);
-    HIST.push({ kind: "verified", id: e.id, x: yr + 0.25, y: e.result.cost, year: yr, value: fmtCost(e.result.cost), label: e.name, short: e.short_name || "verified here",
+    HIST.push({ kind: "verified", id: e.id, x: dateToYear(e.date), y: e.result.cost, year: yr, value: fmtCost(e.result.cost), label: e.name, short: e.short_name || "verified here",
       note: (e.authors || []).join(", ") + (e.ai_assistance ? ", AI-assisted" : "") + (e.verified_on ? "; verified here on " + e.verified_on.replace(/-/g, "\u2011") : "") });
   });
   var lg = clear("hist-legend");
