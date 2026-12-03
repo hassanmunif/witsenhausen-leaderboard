@@ -140,6 +140,28 @@ def test_extract_prefers_controller_section_attachment_over_notes_json():
         verify_issue.download_github_json = orig
 
 
+def test_verify_issue_accepts_attachment_in_verify_comment():
+    expected = sample_sub(name="From verify comment")
+    orig = verify_issue.download_github_json
+    try:
+        verify_issue.download_github_json = lambda url, token=None: json.dumps(expected)
+        issue_body = (
+            "### Setting\n\n"
+            "k0.20_s5 (Benchmark: k = 0.2, sigma = 5)\n\n"
+            "### Controller JSON\n\n"
+            "Attaching ctrl.json in a /verify comment below.\n"
+        )
+        comment_body = "/verify\n\n[ctrl.json](https://github.com/user-attachments/files/99999/ctrl.json)"
+        meta, comment, _ = verify_issue.verify_issue_body(
+            issue_body, issue_number=15, issue_author="tester", comment_body=comment_body
+        )
+        assert meta["valid"] is True
+        assert meta["setting_id"] == "k0.20_s5"
+        assert "Verification passed" in comment
+    finally:
+        verify_issue.download_github_json = orig
+
+
 def test_sanitize_slug_avoids_overwriting_existing_file_and_trailing_hyphen():
     existing_dir = ROOT / "submissions" / "k0.20_s5"
     slug = verify_issue.sanitize_slug("affine-optimal", "Fallback", 99, existing_dir)

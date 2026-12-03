@@ -110,11 +110,11 @@ pre, code, .katex, svg { -webkit-text-stroke: 0; }
 /* "hover over the plot": on the line of the plot's axis label, and only where there is a pointer that can hover */
 .hint { margin: 0 0 -1.45em; text-align: right; font-size: 0.85rem; color: var(--muted); position: relative; pointer-events: none; }
 @media (hover: none) { .hint { display: none; } }
-/* the top of the leaderboard on the home page: one line per entry on a wide screen */
+/* the top of the leaderboard on the home page: keep metadata compact and let long controller names wrap cleanly */
 .toplist .tablehead { margin-top: 0; }
 @media (min-width: 1000px) {
   #top-board > tbody > tr > td { white-space: nowrap; }
-  #top-board > tbody > tr > td.ctrl { max-width: 0; width: 100%; overflow: hidden; text-overflow: ellipsis; }
+  #top-board > tbody > tr > td.ctrl { white-space: normal; min-width: 14em; }
 }
 .claims { list-style: none; padding: 0; margin: 14px 0 0; display: grid; gap: 8px; }
 .claims li { display: grid; grid-template-columns: 14px 1fr; gap: 8px; align-items: baseline; }
@@ -234,14 +234,17 @@ button.rowtoggle { display: inline-flex; align-items: center; gap: 3px; padding:
 tr.expandable:hover .rowtoggle span, .rowtoggle:focus-visible span { text-decoration: underline; }
 @media (prefers-reduced-motion: reduce) { .rowtoggle svg { transition: none; } }
 .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
-/* On a wide screen every leaderboard row is one line: the controller's name gives way, ending in an
-   ellipsis when it is too long (its tooltip and the details have it in full). */
+/* On a wide screen keep rank, cost, evidence, author, date, and Details on one line while letting long controller titles wrap cleanly. */
 @media (min-width: 1000px) {
   #board > tbody > tr:not(.detail) > td { white-space: nowrap; }
-  #board > tbody > tr:not(.detail) > td.ctrl { max-width: 0; width: 100%; overflow: hidden; text-overflow: ellipsis; }
+  #board > tbody > tr:not(.detail) > td.ctrl { white-space: normal; min-width: 14em; }
 }
 table.bt tr.detail > td { background: var(--band); padding: 18px 16px 16px; }
-.detailgrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px 30px; }
+.detailbar { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding-bottom: 10px; border-bottom: 1px solid var(--rule); font-size: 0.9rem; color: var(--ink-2); }
+.detailbar-left { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.cmp-toggle { display: inline-flex; align-items: center; gap: 7px; cursor: pointer; color: var(--ink); }
+.cmp-toggle input { width: 15px; height: 15px; margin: 0; accent-color: var(--ink); }
+.detailgrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px 30px; }
 .kv { display: grid; grid-template-columns: max-content 1fr; gap: 3px 16px; font-size: 0.92rem; margin: 0; align-content: start; }
 .kv dt { color: var(--muted); }
 .kv dd { margin: 0; overflow-wrap: anywhere; }

@@ -182,3 +182,13 @@ def test_posterior_mean_is_odd_for_odd_controller():
     y = np.linspace(-20, 20, 81)
     g = posterior_mean(f, 5.0, y)
     assert np.max(np.abs(g + g[::-1])) < 1e-12
+
+
+def test_trunc_moments_far_tail_narrow_interval_stays_in_bounds():
+    from witsenhausen.evaluator import _trunc_moments
+
+    for lo, hi in [(20.0, 20.0 + 9e-4), (1000.0, 1000.0 + 9e-4), (10000.0, 10000.0 + 9e-4), (-10000.0 - 9e-4, -10000.0)]:
+        lp, mu, var = _trunc_moments(lo, hi, need_var=True)
+        assert lo <= float(mu) <= hi
+        assert float(var) >= 0.0
+        assert not math.isnan(float(lp))

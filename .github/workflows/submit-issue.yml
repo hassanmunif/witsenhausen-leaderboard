@@ -18,7 +18,7 @@ concurrency:
 jobs:
   verify-issue:
     if: >-
-      contains(github.event.issue.labels.*.name, 'submission') &&
+      (contains(github.event.issue.labels.*.name, 'submission') || startsWith(github.event.issue.title, '[Submission]')) &&
       github.event.sender.type != 'Bot' &&
       (
         (github.event_name == 'issues' && (github.event.action != 'labeled' || github.event.label.name == 'submission')) ||
@@ -43,6 +43,7 @@ jobs:
         id: verify
         env:
           ISSUE_BODY: ${{ github.event.issue.body }}
+          COMMENT_BODY: ${{ github.event.comment.body }}
           ISSUE_NUMBER: ${{ github.event.issue.number }}
           ISSUE_AUTHOR: ${{ github.event.issue.user.login }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -117,10 +118,11 @@ jobs:
           VALID: ${{ steps.verify.outputs.valid }}
         run: |
           gh issue comment "$ISSUE_NUMBER" --body-file /tmp/wl-verify/comment.md
+          gh label create submission --color "1b3f8f" --description "Controller submission" --force || true
           if [ "$VALID" = "true" ]; then
             gh label create verified --color "006300" --description "Controller verified by reference evaluator" --force || true
-            gh issue edit "$ISSUE_NUMBER" --add-label verified --remove-label needs-fixes || true
+            gh issue edit "$ISSUE_NUMBER" --add-label submission,verified --remove-label needs-fixes || true
           else
             gh label create needs-fixes --color "b42318" --description "Submission needs fixes before verification" --force || true
-            gh issue edit "$ISSUE_NUMBER" --add-label needs-fixes --remove-label verified || true
+            gh issue edit "$ISSUE_NUMBER" --add-label submission,needs-fixes --remove-label verified || true
           fi

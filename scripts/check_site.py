@@ -365,7 +365,8 @@ def check_links(pages, data, problems):
                 problems.append(f"{slug}.html: link {href!r} leads to a file that is not in site/")
                 continue
             other = target.stem if target.suffix == ".html" and target.parent == SITE else None
-            if not frag or other not in pages or (other in ("leaderboard", "contribute") and frag in settings):
+            frag_head = frag.split("/", 1)[0]
+            if not frag or other not in pages or (other in ("leaderboard", "contribute") and frag_head in settings):
                 continue
             if frag not in pages[other].ids:
                 problems.append(f"{slug}.html: link {href!r} leads to {other}.html, which has no element with id {frag!r}")

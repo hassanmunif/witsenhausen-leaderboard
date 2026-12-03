@@ -161,11 +161,15 @@ def _trunc_moments(lo, hi, need_var: bool = False):
 
     with np.errstate(invalid="ignore", over="ignore"):
         width = hi - lo
-    narrow = np.isfinite(width) & (width < _NARROW)
+        mid_all = 0.5 * (lo + hi)
+        mw = np.abs(mid_all) * width
+    # The midpoint Taylor series expands in |m|*w; require both w < _NARROW and |m|*w < 1e-2
+    # so far-tail narrow intervals fall through to the exact log_ndtr branch.
+    narrow = np.isfinite(width) & (width < _NARROW) & (mw < 1e-2)
     wide = ~narrow
 
     if narrow.any():
-        m = 0.5 * (lo[narrow] + hi[narrow])
+        m = mid_all[narrow]
         w = width[narrow]
         w2 = w * w
         m2 = m * m
@@ -176,7 +180,7 @@ def _trunc_moments(lo, hi, need_var: bool = False):
             + logw_
             + np.log1p((m2 - 1.0) * w2 / 24.0 + (m2 * m2 - 6.0 * m2 + 3.0) * w2 * w2 / 1920.0)
         )
-        mean[narrow] = m * (1.0 - w2 / 12.0)
+        mean[narrow] = np.minimum(hi[narrow], np.maximum(lo[narrow], m * (1.0 - w2 / 12.0)))
         if need_var:
             var[narrow] = w2 / 12.0
 
@@ -205,7 +209,7 @@ def _trunc_moments(lo, hi, need_var: bool = False):
             eh = np.exp(_log_phi(h) - lp)
             mu = el - eh
             mu = np.where(np.isfinite(lp), mu, 0.5 * (np.clip(l, -1e300, 1e300) + np.clip(h, -1e300, 1e300)))
-            mean[wide] = mu
+            mean[wide] = np.minimum(h, np.maximum(l, mu))
             if need_var:
                 lt = np.where(np.isfinite(l), l * el, 0.0)
                 ht = np.where(np.isfinite(h), h * eh, 0.0)

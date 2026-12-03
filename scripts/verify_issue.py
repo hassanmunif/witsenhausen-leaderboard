@@ -147,14 +147,18 @@ def _find_attachment_urls(text: str) -> list[str]:
     return urls
 
 
-def extract_submission_json(body: str, token: str | None = None) -> tuple[dict | None, list[str]]:
-    """Extract the controller submission dict from the issue body or an attached `.json` file.
+def extract_submission_json(
+    body: str,
+    token: str | None = None,
+    comment_body: str = "",
+) -> tuple[dict | None, list[str]]:
+    """Extract the controller submission dict from a /verify comment, the issue body, or an attached `.json` file.
 
-    Checks both inline JSON and attachment URLs inside the `Controller JSON` form
-    section before falling back to the full issue body.
+    Checks any JSON or attachment inside `comment_body` first, then the `Controller JSON`
+    form section, before falling back to the full issue body.
     """
     sections = parse_sections(body)
-    candidates = [sections[k] for k in sections if "json" in k] + [body]
+    candidates = ([comment_body] if comment_body.strip() else []) + [sections[k] for k in sections if "json" in k] + [body]
 
     parse_errors: list[str] = []
     seen_urls: set[str] = set()
@@ -326,8 +330,9 @@ def verify_issue_body(
     issue_author: str = "",
     token: str | None = None,
     root: Path = ROOT,
+    comment_body: str = "",
 ) -> tuple[dict, str, str | None]:
-    """Run end-to-end verification on an issue body.
+    """Run end-to-end verification on an issue body (and optional `/verify` comment).
 
     Returns ``(meta, comment_markdown, normalized_json_or_none)``.
     """
@@ -335,7 +340,7 @@ def verify_issue_body(
     results_doc = score_all.load_json(root / "data" / "results.json")
     sections = parse_sections(body)
 
-    sub, extract_errors = extract_submission_json(body, token=token)
+    sub, extract_errors = extract_submission_json(body, token=token, comment_body=comment_body)
     if sub is None:
         meta = {"valid": False, "errors": extract_errors}
         return meta, format_failure_comment(extract_errors), None
@@ -407,12 +412,14 @@ def main(argv=None):
     args = ap.parse_args(argv)
 
     body = args.body_file.read_text(encoding="utf-8") if args.body_file else os.environ.get("ISSUE_BODY", "")
+    comment_body = os.environ.get("COMMENT_BODY", "")
     token = os.environ.get("GITHUB_TOKEN") or None
     meta, comment, normalized = verify_issue_body(
         body=body,
         issue_number=args.issue_number,
         issue_author=args.issue_author,
         token=token,
+        comment_body=comment_body,
     )
     args.comment_out.write_text(comment, encoding="utf-8")
     args.meta_out.write_text(json.dumps(meta, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")

@@ -266,32 +266,61 @@ function fAt(plot, x) {
 }
 function controllerPlot(box, e, sigma, opts) {
   opts = opts || {};
-  var L = 6 * sigma, p = e.plot, col = cssVar("--s2");
+  var L = 6 * sigma, p = e.plot, col = cssVar("--s2"), cmp = opts.compare && opts.compare.plot ? opts.compare : null;
+  var colCmp = cssVar("--s1");
   var ylo = Math.min(-L, Math.min.apply(null, p.f)), yhi = Math.max(L, Math.max.apply(null, p.f));
+  var layers = [{ ref: true, points: [[-L, -L], [L, L]] }];
+  if (cmp) {
+    ylo = Math.min(ylo, Math.min.apply(null, cmp.plot.f));
+    yhi = Math.max(yhi, Math.max.apply(null, cmp.plot.f));
+    layers.push({ segments: segmentsOf(cmp.plot, -L, L), color: colCmp, dashed: true });
+  }
+  layers.push({ segments: segmentsOf(p, -L, L), color: col });
   linePlot(box, {
     height: opts.height || 350, x: [-L, L], y: [ylo, yhi],
     xLabel: "initial state $x_0$", yLabel: "$x_1 = f(x_0)$",
     aria: "First controller, " + plain(e.name) + ": x1 = f(x0) for x0 between " + (-L) + " and " + L,
-    layers: [{ ref: true, points: [[-L, -L], [L, L]] }, { segments: segmentsOf(p, -L, L), color: col }],
+    layers: layers,
     readout: function (x) {
       var fx = fAt(p, x);
-      return [{ value: num(fx, 3), label: "$= x_1$ at $x_0 = " + x.toFixed(2) + "$", y: fx, color: col },
-              { value: num(fx - x, 3), label: "$= u_1 = x_1 - x_0$" }];
+      var rows = [{ value: num(fx, 3), label: "$= x_1$ at $x_0 = " + x.toFixed(2) + "$", y: fx, color: col }];
+      if (cmp) {
+        var rx = fAt(cmp.plot, x);
+        rows.push({ value: num(rx, 3), label: "$= f_{\\mathrm{rec}}(x_0)$ record", y: rx, color: colCmp });
+        rows.push({ value: num(fx - rx, 3), label: "$= \\Delta f$ (this − record)" });
+      } else {
+        rows.push({ value: num(fx - x, 3), label: "$= u_1 = x_1 - x_0$" });
+      }
+      return rows;
     }
   });
 }
 function secondControllerPlot(box, e, sigma, opts) {
   opts = opts || {};
-  var p = e.plot, col = cssVar("--s2"), lo = p.y[0], hi = p.y[p.y.length - 1];
+  var p = e.plot, col = cssVar("--s2"), cmp = opts.compare && opts.compare.plot ? opts.compare : null;
+  var colCmp = cssVar("--s1"), lo = p.y[0], hi = p.y[p.y.length - 1];
   var glo = Math.min.apply(null, p.g), ghi = Math.max.apply(null, p.g);
+  var layers = [{ ref: true, points: [[lo, lo], [hi, hi]] }];
+  if (cmp) {
+    glo = Math.min(glo, Math.min.apply(null, cmp.plot.g));
+    ghi = Math.max(ghi, Math.max.apply(null, cmp.plot.g));
+    layers.push({ points: cmp.plot.y.map(function (y, i) { return [y, cmp.plot.g[i]]; }), color: colCmp, dashed: true });
+  }
+  layers.push({ points: p.y.map(function (y, i) { return [y, p.g[i]]; }), color: col });
   linePlot(box, {
     height: opts.height || 300, x: [lo, hi], y: [Math.min(glo, lo), Math.max(ghi, hi)],
     xLabel: "observation $y = x_1 + w$", yLabel: "$u_2 = g_f(y)$",
     aria: "Optimal second controller for " + plain(e.name),
-    layers: [{ ref: true, points: [[lo, lo], [hi, hi]] }, { points: p.y.map(function (y, i) { return [y, p.g[i]]; }), color: col }],
+    layers: layers,
     readout: function (y) {
       var g = interp(p.y, p.g, y);
-      return [{ value: num(g, 3), label: "$= g_f(y)$ at $y = " + y.toFixed(2) + "$", y: g, color: col }];
+      var rows = [{ value: num(g, 3), label: "$= g_f(y)$ at $y = " + y.toFixed(2) + "$", y: g, color: col }];
+      if (cmp) {
+        var rg = interp(cmp.plot.y, cmp.plot.g, y);
+        rows.push({ value: num(rg, 3), label: "$= g_{\\mathrm{rec}}(y)$ record", y: rg, color: colCmp });
+        rows.push({ value: num(g - rg, 3), label: "$= \\Delta g$ (this − record)" });
+      }
+      return rows;
     }
   });
 }
@@ -336,7 +365,7 @@ function renderHero() {
     claims.append(h("li", null, key, body));
   }
   claim(cssVar("--s2"), shortCost(rec.result.cost),
-    rich(["is the best verified cost, from the ", { href: "leaderboard.html", text: rec.short_name || "record entry" }, " (" + rec.date.slice(0, 4)]),
+    rich(["is the best verified cost, from the ", { href: "leaderboard.html#" + D.benchmark + "/" + rec.id, text: rec.short_name || "record entry" }, " (" + rec.date.slice(0, 4)]),
     rec.ai_assistance ? [", ", h("span", { class: "ai-note", title: "AI-assisted: " + plain(rec.ai_assistance), text: "AI-assisted" })] : null, "), ",
     h("span", { class: "sub" }, tex(errTex(rec.result.error_estimate)), "."));
   /* a claim is shown here only while it beats the verified record; otherwise the table below lists it */
@@ -378,14 +407,33 @@ function renderTop(n) {
 /* ---------- leaderboard: controllers ranked by cost and lower bounds ranked by value, each with an evidence level.
    The address keeps the setting: leaderboard.html#k0.50_s5. ---------- */
 var current = null;
+var pendingOpenEntry = null;
 /* A paper's cost exactly as printed, without digits the paper did not give. */
 function fmtReported(r) { return r.reported_as || String(r.reported_cost); }
-function settingFromHash() {
-  var id = decodeURIComponent(location.hash.slice(1));
-  return id && setting(id) ? id : null;
+function parseBoardHash() {
+  var raw = decodeURIComponent(location.hash.slice(1));
+  if (!raw) return { settingId: null, entryId: null };
+  var parts = raw.split("/");
+  var sid = parts[0] && setting(parts[0]) ? parts[0] : null;
+  var eid = sid && parts[1] ? parts.slice(1).join("/") : null;
+  return { settingId: sid, entryId: eid };
+}
+function openEntryRow(eid) {
+  if (!eid) return;
+  var rows = document.querySelectorAll("#board-rows > tr[data-entry-id]");
+  for (var i = 0; i < rows.length; i++) {
+    if (rows[i].getAttribute("data-entry-id") === eid) {
+      var btn = rows[i].querySelector("button.rowtoggle");
+      if (btn && btn.getAttribute("aria-expanded") !== "true") btn.click();
+      rows[i].scrollIntoView({ behavior: "smooth", block: "nearest" });
+      return;
+    }
+  }
 }
 function initLeaderboard() {
-  current = settingFromHash() || D.benchmark;
+  var parsed = parseBoardHash();
+  current = parsed.settingId || D.benchmark;
+  pendingOpenEntry = parsed.entryId;
   var sel = clear("setting");
   D.settings.forEach(function (st) {
     sel.append(h("option", { value: st.id, text: (st.id === D.benchmark ? "Benchmark, " : "") + "k = " + st.k + ", σ = " + st.sigma }));
@@ -395,13 +443,17 @@ function initLeaderboard() {
   ["show-claimed", "show-verified", "show-disputed"].forEach(function (id) { document.getElementById(id).addEventListener("change", renderBoard); });
   renderBoard();
   window.addEventListener("hashchange", function () {
-    var id = settingFromHash();
-    if (id && id !== current) { sel.value = id; selectSetting(id); }
+    var next = parseBoardHash();
+    if (next.settingId) {
+      pendingOpenEntry = next.entryId;
+      if (next.settingId !== current) { sel.value = next.settingId; selectSetting(next.settingId, next.entryId); }
+      else if (next.entryId) { openEntryRow(next.entryId); pendingOpenEntry = null; }
+    }
   });
 }
-function selectSetting(id) {
+function selectSetting(id, entryId) {
   current = id;
-  try { history.replaceState(null, "", "#" + id); } catch (e) { /* some browsers refuse this for files opened from disk */ }
+  try { history.replaceState(null, "", "#" + id + (entryId ? "/" + encodeURIComponent(entryId) : "")); } catch (e) { /* some browsers refuse this for files opened from disk */ }
   renderBoard();
 }
 /* "A, B" stays as it is; three or more authors become "A et al." (the full list is in Details). */
@@ -511,9 +563,23 @@ function entryLabel(e) {
   return n.charAt(0).toUpperCase() + n.slice(1) + " (this site)";
 }
 function shownDate(e) { return e.verified_on ? e.date.slice(0, 4) : e.date; }
+function entryPermalink(stId, entryId) {
+  var base = (D.site.site_url || "").replace(/\/$/, "");
+  if (base) return base + "/leaderboard.html#" + stId + "/" + encodeURIComponent(entryId);
+  return location.href.split("#")[0] + "#" + stId + "/" + encodeURIComponent(entryId);
+}
+function copyLinkButton(stId, entryId) {
+  var btn = h("button", { class: "btn", type: "button", text: "Copy link" });
+  btn.addEventListener("click", function () {
+    var url = entryPermalink(stId, entryId);
+    try { history.replaceState(null, "", "#" + stId + "/" + encodeURIComponent(entryId)); } catch (e) { /* ignore */ }
+    copyText(url, btn, "Copy link");
+  });
+  return btn;
+}
 function verifiedRow(e, rank, st, paper) {
-  var r = e.result, label = entryLabel(e);
-  var row = h("tr", { class: "verified" },
+  var r = e.result, label = entryLabel(e), rec = recordOf(st);
+  var row = h("tr", { class: "verified", "data-entry-id": e.id },
     h("td", { class: "num", text: String(rank) }),
     valueCell(shortCost(r.cost), "J(f) = " + fmtCost(r.cost) + " ± " + errPlain(r.error_estimate)),
     h("td", { class: "evid" }, evidenceTag("Numerically verified", repoHref(e.file) || e.file),
@@ -523,6 +589,22 @@ function verifiedRow(e, rank, st, paper) {
     h("td", { class: "nowrap", text: shownDate(e) }));
   return withDetails(row, label, function () {
     var c1 = h("div", { class: "chartbox" }), c2 = h("div", { class: "chartbox" });
+    var cmpBox = null, cmpInput = null;
+    if (rec && rec.id !== e.id) {
+      cmpInput = h("input", { type: "checkbox" });
+      var key = h("span", { class: "key" }); key.style.background = cssVar("--s1");
+      cmpBox = h("label", { class: "cmp-toggle" }, cmpInput, "Compare with standing record ", key);
+    }
+    var bar = h("div", { class: "detailbar" },
+      h("div", { class: "detailbar-left" }, cmpBox || h("span", { text: "Standing verified record for " + st.id })),
+      copyLinkButton(st.id, e.id));
+    function drawPlots() {
+      var compareRec = cmpInput && cmpInput.checked ? rec : null;
+      c1.textContent = ""; c2.textContent = "";
+      controllerPlot(c1, e, st.sigma, { height: 290, compare: compareRec });
+      secondControllerPlot(c2, e, st.sigma, { height: 290, compare: compareRec });
+    }
+    if (cmpInput) cmpInput.addEventListener("change", drawPlots);
     var kv = h("dl", { class: "kv" },
       h("dt", { text: "Controller" }), h("dd", { math: e.name }),
       e.method ? [h("dt", { text: "Method" }), h("dd", { math: e.method })] : null,
@@ -546,14 +628,14 @@ function verifiedRow(e, rank, st, paper) {
       e.source && e.source.url ? [h("dt", { text: "Source" }), h("dd", null, linkOrText(e.source.url, e.source.url))] : null,
       e.notes ? [h("dt", { text: "Notes" }), h("dd", { math: e.notes })] : null);
     return {
-      node: h("div", { class: "detailgrid" }, c1, c2, kv, stepsTable(e)),
-      after: function () { controllerPlot(c1, e, st.sigma, { height: 290 }); secondControllerPlot(c2, e, st.sigma, { height: 290 }); }
+      node: h("div", { class: "detailgrid" }, bar, c1, c2, kv, stepsTable(e)),
+      after: drawPlots
     };
   });
 }
-function claimedRow(p, rank) {
+function claimedRow(p, rank, st) {
   var label = shortLabel(p.method), printed = fmtReported(p);
-  var row = h("tr", { class: p.disputed ? "claimed disputed" : "claimed" },
+  var row = h("tr", { class: p.disputed ? "claimed disputed" : "claimed", "data-entry-id": p.id },
     h("td", { class: "num", text: String(rank) }),
     valueCell(shortPrinted(printed), "As printed: " + printed),
     h("td", { class: "evid" }, evidenceTag("Claimed", safeHref(p.url)),
@@ -562,7 +644,10 @@ function claimedRow(p, rank) {
     h("td", null, authorLink(p.authors, p.url), aiTag(p.ai_assistance)),
     h("td", { class: "nowrap", text: String(p.year) }));
   return withDetails(row, label, function () {
-    return { node: h("dl", { class: "kv" },
+    var bar = h("div", { class: "detailbar" },
+      h("div", { class: "detailbar-left" }, h("span", { text: p.disputed ? "Disputed published claim" : "Unverified published claim" })),
+      copyLinkButton(st.id, p.id));
+    return { node: h("div", { class: "detailgrid" }, bar, h("dl", { class: "kv", style: "grid-column: 1 / -1" },
       h("dt", { text: "Method" }), h("dd", { math: p.method }),
       h("dt", { text: "Authors" }), h("dd", { text: p.authors }),
       p.ai_assistance ? [h("dt", { text: "AI assistance" }), h("dd", { math: p.ai_assistance })] : null,
@@ -571,7 +656,7 @@ function claimedRow(p, rank) {
       h("dt", { text: "Cost as printed" }), h("dd", { text: p.reported_as }),
       p.disputed ? [h("dt", { text: "Disputed" }), h("dd", null, mt(p.disputed.reason), " (" + p.disputed.date + ")"),
         p.disputed.note ? [h("dt", { text: "Note and scripts" }), h("dd", null, linkOrText(p.disputed.note, p.disputed.note))] : null] : null,
-      p.notes ? [h("dt", { text: "Notes" }), h("dd", { math: p.notes })] : null) };
+      p.notes ? [h("dt", { text: "Notes" }), h("dd", { math: p.notes })] : null)) };
   });
 }
 /* Rows in rank order, each with its rank label. Verified costs that the record rule cannot tell apart
@@ -630,6 +715,10 @@ function renderBoard() {
   /* Disputed claims are hidden unless their box is ticked; the box says how many there are. */
   document.getElementById("n-disputed").textContent = String(disputed.length);
   document.getElementById("disputed-toggle").hidden = !disputed.length;
+  /* If deep-linking to a disputed claim, auto-tick Disputed so the row is visible. */
+  if (pendingOpenEntry && disputed.some(function (p) { return p.id === pendingOpenEntry; })) {
+    document.getElementById("show-disputed").checked = true;
+  }
   var showClaimed = document.getElementById("show-claimed").checked, showVerified = document.getElementById("show-verified").checked;
   var showDisputed = document.getElementById("show-disputed").checked;
   var all = ranked(st.entries.map(function (e) { return { cost: e.result.cost, e: e }; })
@@ -643,8 +732,13 @@ function renderBoard() {
   var rows = all.filter(function (x) { return x.e ? showVerified : x.p.disputed ? showDisputed : showClaimed; });
   var tb = clear("board-rows");
   if (!rows.length) tb.append(h("tr", null, h("td", { colspan: 7, class: "empty", text: "Tick an evidence level to show entries." })));
-  rows.forEach(function (x) { tb.append(x.e ? verifiedRow(x.e, x.rank, st, paperOf[x.e.id]) : claimedRow(x.p, x.rank)); });
+  rows.forEach(function (x) { tb.append(x.e ? verifiedRow(x.e, x.rank, st, paperOf[x.e.id]) : claimedRow(x.p, x.rank, st)); });
   alignValues(tb);
+  if (pendingOpenEntry) {
+    var openId = pendingOpenEntry;
+    pendingOpenEntry = null;
+    openEntryRow(openId);
+  }
 
   var lb = clear("bound-rows"), bs = lbs.bounds;
   Object.keys(bs).sort(function (a, b) { return bs[b].value - bs[a].value; }).forEach(function (k, i) {
@@ -1287,16 +1381,27 @@ function renderContribute() {
 
   function buildIssueAction(sub, st, slug, jsonText) {
     var repo = (D.site.repo_url || "").replace(/\/$/, "");
-    if (!repoConfigured()) return { url: null, direct: false };
+    if (!repoConfigured()) return { url: null, mode: "none" };
     var title = "[Submission] " + st.id + ": " + sub.name;
     var base = repo + "/issues/new?template=submit-controller.yml&labels=submission" +
       "&title=" + encodeURIComponent(title) +
       "&setting=" + encodeURIComponent(issueSettingOption(st)) +
       "&slug=" + encodeURIComponent(slug);
     var directUrl = base + "&json=" + encodeURIComponent(jsonText);
-    if (directUrl.length <= 7500) return { url: directUrl, direct: true };
-    var attachMsg = "Large controller file (" + (jsonText.length / 1024).toFixed(1) + " KB). Drag and drop the downloaded " + slug + ".json file below:\n";
-    return { url: base + "&json=" + encodeURIComponent(attachMsg), direct: false };
+    if (directUrl.length <= 7500) return { url: directUrl, mode: "direct" };
+    if (jsonText.length <= 60000) return { url: base, mode: "paste" };
+    var attachMsg = "Attaching " + slug + ".json in a /verify comment below.";
+    return { url: base + "&json=" + encodeURIComponent(attachMsg), mode: "attach" };
+  }
+  var defaultNoteHtml = noteEl.innerHTML;
+  function setSubmitNote(mode, slug, kb) {
+    if (mode === "paste") {
+      noteEl.textContent = "Medium file (" + kb + " KB): clicking the button copies your JSON to the clipboard and opens the GitHub form. Paste (Ctrl+V / Cmd+V) into the Controller JSON box and click Create. Within about a minute, GitHub Actions verifies it and opens a pull request.";
+    } else if (mode === "attach") {
+      noteEl.textContent = "Large file (" + kb + " KB): clicking the button downloads " + slug + ".json and opens the GitHub form. Click Create, then reply with /verify and attach " + slug + ".json in the comment box (using GitHub's file-attach bar).";
+    } else {
+      noteEl.innerHTML = defaultNoteHtml;
+    }
   }
   function triggerDownload(filename, text) {
     var blob = new Blob([text], { type: "application/json;charset=utf-8" });
@@ -1325,6 +1430,7 @@ function renderContribute() {
       renderPreviewOverlay(null, null);
       setButtons(false);
       ghBtn.textContent = "Verify & submit via GitHub →";
+      setSubmitNote("direct");
       return;
     }
     var obj;
@@ -1369,7 +1475,7 @@ function renderContribute() {
     var jsonText = JSON.stringify(obj, null, 1) + "\n";
     var slug = slugify(uploadedSlug || obj.short_name || obj.name);
     var issue = buildIssueAction(obj, res.st, slug, jsonText);
-    validState = { sub: obj, st: res.st, pw: res.pw, slug: slug, jsonText: jsonText, issueUrl: issue.url, direct: issue.direct };
+    validState = { sub: obj, st: res.st, pw: res.pw, slug: slug, jsonText: jsonText, issueUrl: issue.url, mode: issue.mode };
     contribPreviewState = { pw: res.pw, st: res.st };
     statusBox.className = "sub-status ok";
     statusBox.textContent = "";
@@ -1380,13 +1486,18 @@ function renderContribute() {
       h("p", { class: "status-title", text: "Valid witsenhausen-controller/v1 submission" }),
       h("p", { class: "status-meta", text: summary })
     );
-    if (!issue.direct && issue.url) {
-      statusBox.append(h("p", { class: "status-warn", text: "Large file: clicking Submit will download " + slug + ".json and open the GitHub form so you can drag-and-drop it." }));
+    if (issue.mode === "paste") {
+      statusBox.append(h("p", { class: "status-warn", text: "Ready to paste: clicking the button copies your JSON and opens the GitHub form so you can press Ctrl+V in the Controller JSON box." }));
+    } else if (issue.mode === "attach") {
+      statusBox.append(h("p", { class: "status-warn", text: "Large file: clicking the button downloads " + slug + ".json and opens the GitHub form. Submit the issue, then reply with /verify and attach " + slug + ".json." }));
     }
     res.warnings.forEach(function (w) { statusBox.append(h("p", { class: "status-warn", text: w })); });
     renderPreviewOverlay(res.pw, res.st);
     setButtons(true);
-    ghBtn.textContent = issue.direct ? "Verify & submit via GitHub →" : "Download & open GitHub form →";
+    ghBtn.textContent = issue.mode === "direct" ? "Verify & submit via GitHub →"
+      : issue.mode === "paste" ? "Copy JSON & open GitHub form →"
+      : "Download & open GitHub form →";
+    setSubmitNote(issue.mode, slug, kb);
   }
 
   ta.addEventListener("input", function () { if (!ta.value.trim()) uploadedSlug = null; validateAndRender(true); });
@@ -1427,9 +1538,12 @@ function renderContribute() {
   });
   ghBtn.addEventListener("click", function () {
     if (!validState || !validState.issueUrl) return;
-    if (!validState.direct) {
+    if (validState.mode === "paste") {
+      copyText(validState.jsonText);
+      noteEl.textContent = "JSON copied to clipboard. On the GitHub page that just opened, click inside the Controller JSON box, press Ctrl+V (or Cmd+V), and click Create.";
+    } else if (validState.mode === "attach") {
       triggerDownload(validState.slug + ".json", validState.jsonText);
-      noteEl.textContent = "Downloaded " + validState.slug + ".json. Drag it into the Controller JSON box on the GitHub page that just opened, then click Submit new issue.";
+      noteEl.textContent = "Downloaded " + validState.slug + ".json. On GitHub, click Create on the issue, then post a /verify comment with " + validState.slug + ".json attached via GitHub's file-attach bar.";
     }
     window.open(validState.issueUrl, "_blank", "noopener");
   });
