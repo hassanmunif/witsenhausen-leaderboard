@@ -18,6 +18,7 @@ compares the result against `data/results.json`, and writes:
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import math
 import os
@@ -236,6 +237,55 @@ def match_setting(sub: dict, sections: dict[str, str], settings: list[dict]) -> 
     return matched, problems
 
 
+def fresh_setting_results(setting: dict, results_doc: dict, root: Path = ROOT) -> dict:
+    """Return a copy of ``results_doc`` whose entries for ``setting`` reflect all files on disk.
+
+    Reuses cached entries from ``data/results.json`` when the file SHA-256 and evaluator
+    version match, and scores any newly merged or updated files under
+    ``submissions/<setting_id>/`` on the fly so 1-file PR merges never leave the bot stale.
+    """
+    setting_id = setting["id"]
+    tol = results_doc["record_rule"]["tolerance"]
+    st = next((s for s in results_doc["settings"] if s["id"] == setting_id), None)
+    if st is None:
+        return results_doc
+    sub_dir = root / "submissions" / setting_id
+    if not sub_dir.is_dir():
+        return results_doc
+
+    cached = {
+        (e["id"], e.get("sha256")): e
+        for e in st.get("entries", [])
+        if e.get("result", {}).get("evaluator_version") == score_all.EVALUATOR_VERSION
+    }
+    disk_files = sorted(sub_dir.glob("*.json"))
+    changed = {p.stem for p in disk_files} != {e["id"] for e in st.get("entries", [])}
+    fresh_entries = []
+    for p in disk_files:
+        digest = hashlib.sha256(p.read_bytes()).hexdigest()
+        hit = cached.get((p.stem, digest))
+        if hit is not None:
+            fresh_entries.append(dict(hit))
+        else:
+            changed = True
+            _, scored, problems = score_all.score_file(p, setting)
+            if not problems and scored is not None:
+                fresh_entries.append(scored)
+
+    if not changed:
+        return results_doc
+
+    record, history = score_all.assign_records(fresh_entries, tol)
+    fresh_entries = score_all.ranked(fresh_entries, tol)
+    new_st = dict(st)
+    new_st["entries"] = fresh_entries
+    new_st["record_id"] = record["id"] if record else None
+    new_st["record_history"] = history
+    new_doc = dict(results_doc)
+    new_doc["settings"] = [new_st if s["id"] == setting_id else s for s in results_doc["settings"]]
+    return new_doc
+
+
 def compare_with_standing(entry: dict, setting_id: str, results_doc: dict) -> dict:
     """Compare a newly verified entry with the standing leaderboard for its setting."""
     tol = results_doc["record_rule"]["tolerance"]
@@ -368,7 +418,8 @@ def verify_issue_body(
         meta = {"valid": False, "errors": problems}
         return meta, format_failure_comment(problems), None
 
-    cmp = compare_with_standing(entry, setting["id"], results_doc)
+    fresh_doc = fresh_setting_results(setting, results_doc, root=root)
+    cmp = compare_with_standing(entry, setting["id"], fresh_doc)
     comment = format_success_comment(entry, setting, cmp, target_rel)
     r = entry["result"]
     verdict_tag = {"new_record": "NEW RECORD", "tie": "TIE", "verified": "VERIFIED"}[cmp["verdict"]]

@@ -187,6 +187,24 @@ def test_compare_with_standing_verdicts():
     assert verify_issue.compare_with_standing(worse, "k0.20_s5", results_doc)["verdict"] == "verified"
 
 
+def test_fresh_setting_results_picks_up_unindexed_submission():
+    results_doc = score_all.load_json(ROOT / "data" / "results.json")
+    settings_doc = score_all.load_json(ROOT / "data" / "settings.json")
+    bench_setting = next(s for s in settings_doc["settings"] if s["id"] == "k0.20_s5")
+    bench = next(s for s in results_doc["settings"] if s["id"] == "k0.20_s5")
+    rec_id = bench["record_id"]
+
+    # Simulate a stale data/results.json that is missing the current record file (as after a 1-file PR merge)
+    stale_entries = [e for e in bench["entries"] if e["id"] != rec_id]
+    stale_bench = dict(bench, entries=stale_entries, record_id=stale_entries[0]["id"])
+    stale_doc = dict(results_doc, settings=[stale_bench if s["id"] == "k0.20_s5" else s for s in results_doc["settings"]])
+
+    refreshed = verify_issue.fresh_setting_results(bench_setting, stale_doc, root=ROOT)
+    refreshed_bench = next(s for s in refreshed["settings"] if s["id"] == "k0.20_s5")
+    assert refreshed_bench["record_id"] == rec_id
+    assert any(e["id"] == rec_id for e in refreshed_bench["entries"])
+
+
 # -------------------------------------------------------------- PR summary
 def test_pr_summary_warns_when_core_files_modified_with_submissions():
     results_doc = score_all.load_json(ROOT / "data" / "results.json")
@@ -202,7 +220,9 @@ def test_pr_summary_warns_when_core_files_modified_with_submissions():
 
 def test_pr_summary_clean_for_submission_only():
     results_doc = score_all.load_json(ROOT / "data" / "results.json")
-    md = pr_summary.build_summary(["submissions/k0.20_s5/reference-curved-steps.json"], results_doc)
+    bench = next(s for s in results_doc["settings"] if s["id"] == "k0.20_s5")
+    rec_file = next(e["file"] for e in bench["entries"] if e["id"] == bench["record_id"])
+    md = pr_summary.build_summary([rec_file], results_doc)
     assert "[!WARNING]" not in md
     assert "**Record**" in md
 
