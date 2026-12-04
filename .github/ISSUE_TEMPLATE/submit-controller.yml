@@ -8,7 +8,7 @@ body:
       value: |
         Submit a controller in `witsenhausen-controller/v1` format. Within about a minute, GitHub Actions will verify your file with the unmodified reference evaluator on `main`, post your exact score here, and open a pull request for maintainer review.
 
-        Need to validate or preview your controller first? Use the browser validator at <https://hassanmunif.github.io/witsenhausen-leaderboard/contribute.html>.
+        Need to validate or preview your controller first? Use the browser validator at <https://witsenhausen.org/contribute.html>.
 
   - type: input
     id: setting

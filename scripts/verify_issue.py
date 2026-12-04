@@ -328,7 +328,7 @@ def format_failure_comment(errors: list[str]) -> str:
         f"{bullets}\n\n"
         "Edit the issue to fix the problems above (or comment `/verify` to re-run the check). "
         "You can also validate and preview your JSON locally on the "
-        "[Contribute page](https://hassanmunif.github.io/witsenhausen-leaderboard/contribute.html#submit).\n"
+        "[Contribute page](https://witsenhausen.org/contribute.html#submit).\n"
     )
 
 

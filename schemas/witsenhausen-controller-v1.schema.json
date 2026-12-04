@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://hassanmunif.github.io/witsenhausen-leaderboard/schemas/witsenhausen-controller-v1.schema.json",
+  "$id": "https://witsenhausen.org/schemas/witsenhausen-controller-v1.schema.json",
   "title": "Witsenhausen Controller Submission (v1)",
   "description": "Declarative specification of a first-stage controller x1 = f(x0) for the Witsenhausen counterexample leaderboard. No executable code is submitted; the reference evaluator always computes the optimal second controller g*(y) = E[x1 | y].",
   "type": "object",

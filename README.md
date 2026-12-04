@@ -2,7 +2,7 @@
 
 A verified leaderboard for [Witsenhausen's counterexample](https://en.wikipedia.org/wiki/Witsenhausen%27s_counterexample), a decentralized control problem that has been open since 1968. Every cost here is recomputed by a reference evaluator from a submitted controller file.
 
-**Site:** https://hassanmunif.github.io/witsenhausen-leaderboard/
+**Site:** https://witsenhausen.org/
 
 **Maintainer:** Hassan Munif, CRAN (UMR 7039), CNRS, Université de Lorraine. Corrections, missing results and controller files are welcome by email (hassan.munif0@gmail.com), as an issue, or as a pull request.
 
