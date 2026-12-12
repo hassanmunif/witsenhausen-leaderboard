@@ -1,0 +1,43 @@
+{
+ "schema": "witsenhausen-controller/v1",
+ "name": "Nine affine cells with free jumps",
+ "authors": [
+  "lyjlcbhtq"
+ ],
+ "date": "2026-12-13",
+ "setting": {
+  "k": 0.1,
+  "sigma": 5.0
+ },
+ "method": "Solve 13 Gaussian stationarity equations for four positive jumps and nine affine parameters from a geometric seed, imposing odd symmetry without subdivisions.",
+ "source": {
+  "kind": "code",
+  "url": "https://github.com/lyjlcbhtq/witsenhausen-leaderboard/tree/d28db54f58b7719a1dcd0b45eb21091de7c87b81/research"
+ },
+ "ai_assistance": "OpenAI Codex (GPT-6) derived the equations, wrote and ran the solver, and checked the exported controller against the reference evaluator and independent quadrature.",
+ "notes": "Independent initialization. Intended as a compact tie under the record rule. The reference entry uses 49 pieces.",
+ "claimed_cost": 0.052319619184542754,
+ "controller": {
+  "type": "odd_piecewise_affine",
+  "breakpoints": [
+   3.7144879505,
+   11.2512816691,
+   19.1127804843,
+   27.4732216563
+  ],
+  "intercepts": [
+   0.0,
+   7.3261360591,
+   14.9041239413,
+   22.9175778632,
+   31.4940712606
+  ],
+  "slopes": [
+   0.0096054036,
+   0.0095207373,
+   0.0093442959,
+   0.0091665811,
+   0.0090089267
+  ]
+ }
+}
