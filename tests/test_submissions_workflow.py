@@ -3,6 +3,7 @@ PR summaries, and machine-readable agent discovery outputs."""
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
 import json
 import sys
 from pathlib import Path
@@ -203,6 +204,110 @@ def test_fresh_setting_results_picks_up_unindexed_submission():
     refreshed_bench = next(s for s in refreshed["settings"] if s["id"] == "k0.20_s5")
     assert refreshed_bench["record_id"] == rec_id
     assert any(e["id"] == rec_id for e in refreshed_bench["entries"])
+
+
+# ---------------------------------------------- Option A auto-merge guardrails
+def _distinct_controller():
+    from witsenhausen import PiecewiseAffine
+    return PiecewiseAffine(breakpoints=[0.0], intercepts=[-1.0, 1.0], slopes=[0.1, 0.1])
+
+
+def test_auto_merge_allows_fresh_new_record_and_tie():
+    now = datetime(2026, 12, 15, 12, 0, tzinfo=timezone.utc)
+    sub = sample_sub(date="2026-12-15", source={"kind": "code", "url": "https://github.com/tester/repo"})
+    f = _distinct_controller()
+    for verdict in ("new_record", "tie"):
+        ok, reasons = verify_issue.check_auto_merge_eligibility(
+            sub, f, BENCHMARK, "fresh-record", "submissions/k0.20_s5/fresh-record.json",
+            {"verdict": verdict},
+            issue_author="researcher",
+            now=now,
+            account_age_days=120.0,
+            recent_auto_merges=0,
+        )
+        assert ok is True and reasons == []
+
+
+def test_auto_merge_rejects_non_record_backdated_and_paper_port():
+    now = datetime(2026, 12, 15, 12, 0, tzinfo=timezone.utc)
+    f = _distinct_controller()
+
+    # Non-record stays manual
+    ok, reasons = verify_issue.check_auto_merge_eligibility(
+        sample_sub(date="2026-12-15"), f, BENCHMARK, "non-rec", "submissions/k0.20_s5/non-rec.json",
+        {"verdict": "verified"}, issue_author="researcher", now=now, account_age_days=90.0, recent_auto_merges=0,
+    )
+    assert ok is False and any("standing verified record" in r for r in reasons)
+
+    # Backdated tie stays manual (prevents stealing record tag)
+    ok, reasons = verify_issue.check_auto_merge_eligibility(
+        sample_sub(date="2020-01-01"), f, BENCHMARK, "backdated", "submissions/k0.20_s5/backdated.json",
+        {"verdict": "tie"}, issue_author="researcher", now=now, account_age_days=90.0, recent_auto_merges=0,
+    )
+    assert ok is False and any("auto-merge window" in r for r in reasons)
+
+    # Paper port stays manual
+    ok, reasons = verify_issue.check_auto_merge_eligibility(
+        sample_sub(date="2026-12-15", ported_by="Someone"), f, BENCHMARK, "port", "submissions/k0.20_s5/port.json",
+        {"verdict": "new_record"}, issue_author="researcher", now=now, account_age_days=90.0, recent_auto_merges=0,
+    )
+    assert ok is False and any("ported_by" in r for r in reasons)
+
+
+def test_auto_merge_rejects_duplicate_controller_spoofed_source_and_spam_limits():
+    now = datetime(2026, 12, 15, 12, 0, tzinfo=timezone.utc)
+    from witsenhausen import load_submission
+    _, existing_f = load_submission(ROOT / "submissions" / "k0.20_s5" / "affine-optimal.json")
+    f = _distinct_controller()
+
+    # Exact duplicate of an existing controller in the same setting
+    ok, reasons = verify_issue.check_auto_merge_eligibility(
+        sample_sub(date="2026-12-15"), existing_f, BENCHMARK, "copycat", "submissions/k0.20_s5/copycat.json",
+        {"verdict": "tie"}, issue_author="researcher", now=now, account_age_days=90.0, recent_auto_merges=0,
+    )
+    assert ok is False and any("matches existing submission" in r for r in reasons)
+
+    # Relative source.url (would spoof "(this site)") and oversized name
+    ok, reasons = verify_issue.check_auto_merge_eligibility(
+        sample_sub(date="2026-12-15", name="x" * 150, source={"kind": "code", "url": "scripts/optimize_reference.py"}),
+        f, BENCHMARK, "spoof", "submissions/k0.20_s5/spoof.json",
+        {"verdict": "new_record"}, issue_author="researcher", now=now, account_age_days=90.0, recent_auto_merges=0,
+    )
+    assert ok is False
+    assert any("length limit" in r for r in reasons)
+    assert any("https://" in r for r in reasons)
+
+    # Brand-new account or exceeded daily auto-merge rate limit
+    ok, reasons = verify_issue.check_auto_merge_eligibility(
+        sample_sub(date="2026-12-15"), f, BENCHMARK, "newbie", "submissions/k0.20_s5/newbie.json",
+        {"verdict": "new_record"}, issue_author="newuser", now=now, account_age_days=3.0, recent_auto_merges=5,
+    )
+    assert ok is False
+    assert any("newer than" in r for r in reasons)
+    assert any("daily auto-merge limit" in r for r in reasons)
+
+    # Repo owner bypasses account-age / rate-limit lookup
+    ok, reasons = verify_issue.check_auto_merge_eligibility(
+        sample_sub(date="2026-12-15"), f, BENCHMARK, "owner-rec", "submissions/k0.20_s5/owner-rec.json",
+        {"verdict": "new_record"}, issue_author="hassanmunif", author_association="OWNER", now=now,
+    )
+    assert ok is True and reasons == []
+
+
+def test_workflows_are_synced_and_wired_for_automerge():
+    for name in ("pages.yml", "submit-issue.yml", "verify.yml"):
+        dst_path = ROOT / ".github" / "workflows" / name
+        assert dst_path.exists(), f"missing .github/workflows/{name}"
+        src_path = ROOT / "ci" / "workflows" / name
+        if src_path.exists():
+            assert src_path.read_text(encoding="utf-8") == dst_path.read_text(encoding="utf-8"), (
+                f"ci/workflows/{name} and .github/workflows/{name} differ"
+            )
+    pages_yml = (ROOT / ".github" / "workflows" / "pages.yml").read_text(encoding="utf-8")
+    submit_yml = (ROOT / ".github" / "workflows" / "submit-issue.yml").read_text(encoding="utf-8")
+    assert "workflow_call:" in pages_yml
+    assert "ref: main" in pages_yml
+    assert "uses: ./.github/workflows/pages.yml" in submit_yml
 
 
 # -------------------------------------------------------------- PR summary

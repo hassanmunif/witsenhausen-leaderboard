@@ -316,7 +316,7 @@ def build_llms_txt(site: dict, results: dict, literature: list) -> str:
         "",
         "## How to submit (automatic verification)",
         "1. **GitHub Pull Request**: add `submissions/<setting-id>/<slug>.json` and open a PR; CI verifies automatically.",
-        "2. **GitHub Issue / Web Submit**: submit the JSON via the browser validator at `contribute.html` or open a GitHub Issue with the `submission` label; GitHub Actions scores it automatically in ~1 minute, comments the exact verified cost, and opens a PR for maintainer merge.",
+        "2. **GitHub Issue / Web Submit**: submit the JSON via the browser validator at `contribute.html` or open a GitHub Issue with the `submission` label; GitHub Actions scores it automatically, comments the exact verified cost, and opens a PR. Verified new records and ties (dated today, non-duplicate, from established GitHub accounts) auto-merge and redeploy automatically after passing all checks; other valid entries wait for maintainer merge.",
         "3. **Inclusion policy**: Every valid submission is verified automatically. The leaderboard table lists new records/ties, reproductions of unverified papers, and distinct methods/controller families (one best entry per method/team per setting).",
         "",
     ]

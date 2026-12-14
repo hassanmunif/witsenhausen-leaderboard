@@ -18,6 +18,7 @@ compares the result against `data/results.json`, and writes:
 from __future__ import annotations
 
 import argparse
+from datetime import datetime, timedelta, timezone
 import hashlib
 import json
 import math
@@ -29,11 +30,14 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
+import numpy as np
+
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "scripts"))
 
 import score_all  # noqa: E402
+from witsenhausen import load_submission  # noqa: E402
 
 ALLOWED_DOWNLOAD_HOSTS = {
     "github.com",
@@ -49,6 +53,26 @@ ALLOWED_REDIRECT_HOST_RE = re.compile(
     r"^github-production-[a-z0-9-]+\.s3(?:\.[a-z0-9-]+)?\.amazonaws\.com$"
 )
 MAX_DOWNLOAD_BYTES = 20 * 1024 * 1024  # 20 MB
+
+# Auto-merge policy (Option A): new records and ties from trusted-age accounts
+# within a tight date window, with anti-spam and duplicate-controller guards.
+AUTO_MERGE_VERDICTS = {"new_record", "tie"}
+MIN_ACCOUNT_AGE_DAYS = 14
+MAX_AUTO_MERGES_PER_DAY = 5
+MAX_DATE_DRIFT_PAST_DAYS = 2
+MAX_DATE_DRIFT_FUTURE_DAYS = 1
+AUTO_MERGE_FIELD_LIMITS = {
+    "name": 140,
+    "short_name": 60,
+    "method": 500,
+    "ai_assistance": 400,
+    "notes": 1000,
+}
+MAX_AUTHORS = 12
+MAX_AUTHOR_LEN = 80
+MAX_SOURCE_URL_LEN = 300
+TRUSTED_ASSOCIATIONS = {"OWNER", "MEMBER", "COLLABORATOR"}
+AUTO_MERGE_LABEL = "auto-merged"
 
 
 def parse_sections(body: str) -> dict[str, str]:
@@ -320,6 +344,198 @@ def compare_with_standing(entry: dict, setting_id: str, results_doc: dict) -> di
     }
 
 
+def _parse_iso_utc(ts: str) -> datetime:
+    if ts.endswith("Z"):
+        ts = ts[:-1] + "+00:00"
+    dt = datetime.fromisoformat(ts)
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc)
+
+
+def _github_api_json(path: str, token: str | None = None):
+    url = f"https://api.github.com{path}"
+    headers = {
+        "Accept": "application/vnd.github+json",
+        "User-Agent": "witsenhausen-leaderboard-verifier",
+    }
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    req = urllib.request.Request(url, headers=headers)
+    with urllib.request.urlopen(req, timeout=20) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+
+
+def fetch_github_account_age_days(
+    login: str,
+    token: str | None = None,
+    now: datetime | None = None,
+) -> float:
+    """Return the GitHub account age in days for ``login``."""
+    data = _github_api_json(f"/users/{urllib.parse.quote(login, safe='')}", token=token)
+    created = _parse_iso_utc(data["created_at"])
+    ref = now or datetime.now(timezone.utc)
+    return (ref - created).total_seconds() / 86400.0
+
+
+def fetch_recent_auto_merges(
+    repo: str,
+    login: str,
+    token: str | None = None,
+    now: datetime | None = None,
+) -> int:
+    """Count PRs auto-merged in the last 24 hours on behalf of ``login``."""
+    ref = now or datetime.now(timezone.utc)
+    cutoff = ref - timedelta(hours=24)
+    marker = f"(submitted by @{login})".lower()
+    pulls = _github_api_json(
+        f"/repos/{repo}/pulls?state=closed&sort=updated&direction=desc&per_page=50",
+        token=token,
+    )
+    count = 0
+    for pr in pulls:
+        merged_at = pr.get("merged_at")
+        if not merged_at:
+            continue
+        if _parse_iso_utc(merged_at) < cutoff:
+            continue
+        labels = {lbl.get("name", "") for lbl in pr.get("labels", [])}
+        body = (pr.get("body") or "").lower()
+        if AUTO_MERGE_LABEL in labels and marker in body:
+            count += 1
+    return count
+
+
+def find_duplicate_controller(submitted_f, setting_dir: Path) -> str | None:
+    """Return the filename of an existing submission in ``setting_dir`` with the
+    same piecewise-affine controller, or ``None`` if no duplicate is found."""
+    if not setting_dir.is_dir():
+        return None
+    for existing_path in sorted(setting_dir.glob("*.json")):
+        try:
+            _, existing_f = load_submission(existing_path)
+        except Exception:  # noqa: BLE001
+            continue
+        if existing_f.n_pieces != submitted_f.n_pieces:
+            continue
+        if (
+            np.allclose(submitted_f.breakpoints, existing_f.breakpoints, rtol=0.0, atol=1e-12)
+            and np.allclose(submitted_f.intercepts, existing_f.intercepts, rtol=0.0, atol=1e-12)
+            and np.allclose(submitted_f.slopes, existing_f.slopes, rtol=0.0, atol=1e-12)
+        ):
+            return existing_path.name
+    return None
+
+
+def check_auto_merge_eligibility(
+    sub: dict,
+    submitted_f,
+    setting: dict,
+    slug: str,
+    target_rel: str,
+    cmp: dict,
+    *,
+    root: Path = ROOT,
+    issue_author: str = "",
+    author_association: str = "",
+    repo: str = "",
+    token: str | None = None,
+    now: datetime | None = None,
+    account_age_days: float | None = None,
+    recent_auto_merges: int | None = None,
+) -> tuple[bool, list[str]]:
+    """Decide whether a verified issue submission is eligible for Option A auto-merge.
+
+    Only new records and ties pass; additional guardrails block backdated ties,
+    duplicate copy-paste controllers, oversized metadata, spoofed local source URLs,
+    brand-new accounts, and per-user daily floods. Any failure falls back safely to
+    leaving the PR open for maintainer review.
+    """
+    reasons: list[str] = []
+    ref_now = now or datetime.now(timezone.utc)
+    today = ref_now.date()
+
+    # 1. Option A record/tie gate
+    if cmp.get("verdict") not in AUTO_MERGE_VERDICTS:
+        reasons.append("does not beat or tie the standing verified record (only new records and ties auto-merge)")
+
+    # 2. Prevent backdated ties and paper ports from auto-merging
+    try:
+        sub_date = datetime.strptime(str(sub.get("date", "")), "%Y-%m-%d").date()
+        earliest = today - timedelta(days=MAX_DATE_DRIFT_PAST_DAYS)
+        latest = today + timedelta(days=MAX_DATE_DRIFT_FUTURE_DAYS)
+        if sub_date < earliest or sub_date > latest:
+            reasons.append(
+                f"date {sub.get('date')!r} is outside the auto-merge window "
+                f"(must be within {MAX_DATE_DRIFT_PAST_DAYS} days of today UTC to prevent backdated ties)"
+            )
+    except ValueError:
+        reasons.append("invalid date format")
+
+    if sub.get("ported_by") is not None or sub.get("verified_on") is not None:
+        reasons.append("paper reproductions with ported_by or verified_on require maintainer review")
+
+    # 3. Target path safety and no-overwrite check
+    expected_rel = f"submissions/{setting['id']}/{slug}.json"
+    if target_rel != expected_rel or not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,47}", slug):
+        reasons.append("unexpected target path or slug")
+    elif (root / target_rel).exists():
+        reasons.append(f"target file {target_rel} already exists")
+
+    # 4. Metadata length caps and source URL hygiene
+    for field, limit in AUTO_MERGE_FIELD_LIMITS.items():
+        val = sub.get(field)
+        if isinstance(val, str) and len(val) > limit:
+            reasons.append(f"{field} exceeds auto-merge length limit ({limit} chars)")
+
+    authors = sub.get("authors") or []
+    if len(authors) > MAX_AUTHORS or any(len(str(a)) > MAX_AUTHOR_LEN for a in authors):
+        reasons.append(f"authors exceed auto-merge limit (max {MAX_AUTHORS} authors, {MAX_AUTHOR_LEN} chars each)")
+
+    source = sub.get("source")
+    if source is not None and source != {}:
+        if not isinstance(source, dict):
+            reasons.append("source must be an object")
+        else:
+            src_url = source.get("url")
+            if src_url is not None and src_url != "":
+                if not (isinstance(src_url, str) and src_url.startswith("https://") and len(src_url) <= MAX_SOURCE_URL_LEN):
+                    reasons.append("source.url must be an https:// URL (<= 300 chars) for auto-merge")
+
+    # 5. Block copy-paste duplicate controllers (prevents tie farming)
+    if submitted_f is not None:
+        dup = find_duplicate_controller(submitted_f, root / "submissions" / setting["id"])
+        if dup is not None:
+            reasons.append(f"controller matches existing submission `{dup}`")
+
+    # 6. Anti-spam GitHub account age & daily rate limit (skip API lookups if already ineligible)
+    if not reasons and author_association.upper() not in TRUSTED_ASSOCIATIONS:
+        if not issue_author:
+            reasons.append("missing GitHub submitter login")
+        else:
+            age = account_age_days
+            recent = recent_auto_merges
+            if age is None or recent is None:
+                if not repo:
+                    reasons.append("GitHub account verification unavailable")
+                else:
+                    try:
+                        if age is None:
+                            age = fetch_github_account_age_days(issue_author, token=token, now=ref_now)
+                        if recent is None:
+                            recent = fetch_recent_auto_merges(repo, issue_author, token=token, now=ref_now)
+                    except Exception:  # noqa: BLE001
+                        reasons.append("could not verify GitHub account age or rate limit")
+                        age = None
+                        recent = None
+            if age is not None and age < MIN_ACCOUNT_AGE_DAYS:
+                reasons.append(f"GitHub account @{issue_author} is newer than {MIN_ACCOUNT_AGE_DAYS} days")
+            if recent is not None and recent >= MAX_AUTO_MERGES_PER_DAY:
+                reasons.append(f"@{issue_author} reached the daily auto-merge limit ({MAX_AUTO_MERGES_PER_DAY}/24h)")
+
+    return (len(reasons) == 0), reasons
+
+
 def format_failure_comment(errors: list[str]) -> str:
     bullets = "\n".join(f"- {e}" for e in errors)
     return (
@@ -332,7 +548,15 @@ def format_failure_comment(errors: list[str]) -> str:
     )
 
 
-def format_success_comment(entry: dict, setting: dict, cmp: dict, target_rel: str) -> str:
+def format_success_comment(
+    entry: dict,
+    setting: dict,
+    cmp: dict,
+    target_rel: str,
+    *,
+    auto_merge: bool = False,
+    auto_merge_reasons: list[str] | None = None,
+) -> str:
     r = entry["result"]
     verdict_label = {
         "new_record": "**New verified record**",
@@ -367,10 +591,18 @@ def format_success_comment(entry: dict, setting: dict, cmp: dict, target_rel: st
     ]
     if entry.get("ai_assistance"):
         lines.append(f"**AI assistance declared:** {entry['ai_assistance']}\n")
-    lines.append(
-        "A pull request adding this controller file will be opened automatically for maintainer review. "
-        "Once merged, the leaderboard rebuilds automatically."
-    )
+    if auto_merge:
+        lines.append(
+            "This submission qualifies for **automatic merge** (new record or tie passing all automated checks). "
+            "A pull request will be opened, checked against the full test and site build suite, and merged automatically."
+        )
+    else:
+        lines.append(
+            "A pull request adding this controller file will be opened automatically for maintainer review. "
+            "Once merged, the leaderboard rebuilds automatically."
+        )
+        if auto_merge_reasons:
+            lines.append(f"\n*Queued for maintainer review:* {'; '.join(auto_merge_reasons)}.")
     return "\n".join(lines) + "\n"
 
 
@@ -381,6 +613,12 @@ def verify_issue_body(
     token: str | None = None,
     root: Path = ROOT,
     comment_body: str = "",
+    *,
+    author_association: str = "",
+    repo: str = "",
+    now: datetime | None = None,
+    account_age_days: float | None = None,
+    recent_auto_merges: int | None = None,
 ) -> tuple[dict, str, str | None]:
     """Run end-to-end verification on an issue body (and optional `/verify` comment).
 
@@ -392,12 +630,12 @@ def verify_issue_body(
 
     sub, extract_errors = extract_submission_json(body, token=token, comment_body=comment_body)
     if sub is None:
-        meta = {"valid": False, "errors": extract_errors}
+        meta = {"valid": False, "auto_merge": False, "auto_merge_reasons": [], "errors": extract_errors}
         return meta, format_failure_comment(extract_errors), None
 
     setting, setting_errors = match_setting(sub, sections, settings_doc["settings"])
     if setting is None or setting_errors:
-        meta = {"valid": False, "errors": setting_errors}
+        meta = {"valid": False, "auto_merge": False, "auto_merge_reasons": [], "errors": setting_errors}
         return meta, format_failure_comment(setting_errors), None
 
     normalized = json.dumps(sub, indent=1, ensure_ascii=False) + "\n"
@@ -405,22 +643,47 @@ def verify_issue_body(
     slug = sanitize_slug(sections.get("filename slug (optional)"), fallback_slug, issue_number, root / "submissions" / setting["id"])
     target_rel = f"submissions/{setting['id']}/{slug}.json"
 
+    submitted_f = None
     with tempfile.TemporaryDirectory(prefix="wl-issue-") as tmp:
         tmp_path = Path(tmp) / f"{slug}.json"
         tmp_path.write_text(normalized, encoding="utf-8")
         try:
+            _, submitted_f = load_submission(tmp_path)
             _, entry, problems = score_all.score_file(tmp_path, setting)
         except Exception as exc:  # noqa: BLE001
             problems = [str(exc)]
             entry = None
 
     if problems or entry is None:
-        meta = {"valid": False, "errors": problems}
+        meta = {"valid": False, "auto_merge": False, "auto_merge_reasons": [], "errors": problems}
         return meta, format_failure_comment(problems), None
 
     fresh_doc = fresh_setting_results(setting, results_doc, root=root)
     cmp = compare_with_standing(entry, setting["id"], fresh_doc)
-    comment = format_success_comment(entry, setting, cmp, target_rel)
+    auto_merge, auto_merge_reasons = check_auto_merge_eligibility(
+        sub,
+        submitted_f,
+        setting,
+        slug,
+        target_rel,
+        cmp,
+        root=root,
+        issue_author=issue_author,
+        author_association=author_association,
+        repo=repo,
+        token=token,
+        now=now,
+        account_age_days=account_age_days,
+        recent_auto_merges=recent_auto_merges,
+    )
+    comment = format_success_comment(
+        entry,
+        setting,
+        cmp,
+        target_rel,
+        auto_merge=auto_merge,
+        auto_merge_reasons=auto_merge_reasons,
+    )
     r = entry["result"]
     verdict_tag = {"new_record": "NEW RECORD", "tie": "TIE", "verified": "VERIFIED"}[cmp["verdict"]]
     pr_title = f"Submission ({setting['id']}): {entry['name']} [{r['cost']:.9f}]"
@@ -432,6 +695,7 @@ def verify_issue_body(
         f"- **Setting:** `{setting['id']}` (k = {setting['k']}, sigma = {setting['sigma']})\n"
         f"- **Verified cost:** `{r['cost']:.12f} ± {r['error_estimate']:.2e}`\n"
         f"- **File:** `{target_rel}`\n"
+        f"- **Auto-merge eligible:** {'yes' if auto_merge else 'no'}\n"
         + (f"- **AI assistance:** {entry['ai_assistance']}\n" if entry.get("ai_assistance") else "")
         + (f"\nCloses #{issue_number}\n" if issue_number else "")
     )
@@ -445,6 +709,8 @@ def verify_issue_body(
         "error_estimate": r["error_estimate"],
         "verdict": cmp["verdict"],
         "prospective_rank": cmp["prospective_rank"],
+        "auto_merge": auto_merge,
+        "auto_merge_reasons": auto_merge_reasons,
         "pr_title": pr_title,
         "pr_body": pr_body,
         "errors": [],
@@ -457,6 +723,8 @@ def main(argv=None):
     ap.add_argument("--body-file", type=Path, help="Read issue body from file (default: ISSUE_BODY env var)")
     ap.add_argument("--issue-number", type=int, default=int(os.environ.get("ISSUE_NUMBER") or 0) or None)
     ap.add_argument("--issue-author", default=os.environ.get("ISSUE_AUTHOR", ""))
+    ap.add_argument("--author-association", default=os.environ.get("ISSUE_AUTHOR_ASSOCIATION", ""))
+    ap.add_argument("--repo", default=os.environ.get("GITHUB_REPOSITORY", ""))
     ap.add_argument("--comment-out", type=Path, required=True, help="Write Markdown comment here")
     ap.add_argument("--meta-out", type=Path, required=True, help="Write verification metadata JSON here")
     ap.add_argument("--submission-out", type=Path, required=True, help="Write normalized submission JSON here when valid")
@@ -471,12 +739,17 @@ def main(argv=None):
         issue_author=args.issue_author,
         token=token,
         comment_body=comment_body,
+        author_association=args.author_association,
+        repo=args.repo,
     )
     args.comment_out.write_text(comment, encoding="utf-8")
     args.meta_out.write_text(json.dumps(meta, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     if normalized is not None:
         args.submission_out.write_text(normalized, encoding="utf-8")
-    print(f"valid={meta['valid']} verdict={meta.get('verdict')} target={meta.get('target_path')}")
+    print(
+        f"valid={meta['valid']} verdict={meta.get('verdict')} "
+        f"auto_merge={meta.get('auto_merge')} target={meta.get('target_path')}"
+    )
 
 
 if __name__ == "__main__":

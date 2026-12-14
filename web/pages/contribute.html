@@ -105,7 +105,7 @@
         <button class="button" type="button" id="sub-download" disabled>Download <code>.json</code></button>
         <button class="btn" type="button" id="sub-copy" disabled>Copy JSON</button>
       </div>
-      <p class="cap sub-hint" id="sub-submit-note">Opens a pre-filled GitHub submission issue. Within about a minute, GitHub Actions scores your file with the unmodified evaluator on <code>main</code>, comments with the exact verified cost, and opens a pull request for review. No GitHub account? Download the validated file and email it (<a href="about.html#contact">About</a>).</p>
+      <p class="cap sub-hint" id="sub-submit-note">Opens a pre-filled GitHub submission issue. Within a few minutes, GitHub Actions scores your file with the unmodified evaluator on <code>main</code>, comments with the exact verified cost, and opens a pull request. New verified records and ties from established GitHub accounts auto-merge and redeploy automatically after passing all checks; other valid entries stay open for maintainer review. No GitHub account? Download the validated file and email it (<a href="about.html#contact">About</a>).</p>
     </div>
   </div>
 </section>
@@ -116,7 +116,7 @@
     <ul>
       <li><strong>Automatic verification for every valid submission:</strong> Any controller submitted via GitHub Issue or pull request is scored automatically by the reference evaluator and receives a public verified result (cost to 12 decimals, error estimate, first-stage cost, estimation error, and comparison against the standing record).</li>
       <li><strong>Leaderboard table inclusion:</strong> The leaderboard lists new verified records or ties under the <a href="verification.html#record-rule">record rule</a>, reproductions of unverified published claims, and distinct methods, parameterizations, or controller families (keeping one best entry per method and team per setting; later improvements update your entry).</li>
-      <li><strong>Review &amp; merge:</strong> Valid issue submissions automatically open a pull request adding only <code>submissions/&lt;setting&gt;/&lt;slug&gt;.json</code>, which is merged after a quick maintainer check and rebuilds the site.</li>
+      <li><strong>Review &amp; merge:</strong> Valid issue submissions automatically open a pull request adding only <code>submissions/&lt;setting&gt;/&lt;slug&gt;.json</code>. Submissions that beat or tie the standing verified record (dated today, non-duplicate, from an established GitHub account) are checked against the full test and site suite and <strong>auto-merged</strong>; other valid submissions are merged after a quick maintainer check.</li>
     </ul>
   </div>
 </section>
