@@ -95,12 +95,12 @@ function clear(id) { var e = document.getElementById(id); e.textContent = ""; re
 function cssVar(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
 
 /* ---------- formatting ---------- */
-/* Verified costs: twelve decimals, so rounding stays below the evaluator's error estimate (about 1e-11). */
-function fmtCost(c) { return c.toFixed(12); }
-/* On the leaderboard: nine decimals at most, so a column of costs is easy to compare (the record rule cannot
-   tell apart costs closer than 1e-9). The full value is in each cell's tooltip and in Details. */
-function shortCost(c) { return c.toFixed(9); }
-function shortPrinted(str) { var m = /\.(\d+)$/.exec(str); return m && m[1].length > 9 ? Number(str).toFixed(9) : str; }
+/* Verified costs: fifteen decimals, so rounding stays below the evaluator's error estimate (about 1e-14). */
+function fmtCost(c) { return c.toFixed(15); }
+/* On the leaderboard: thirteen decimals at most, matching the 1e-13 record rule. The full value is in each
+   cell's tooltip and in Details. */
+function shortCost(c) { return c.toFixed(13); }
+function shortPrinted(str) { var m = /\.(\d+)$/.exec(str); return m && m[1].length > 13 ? Number(str).toFixed(13) : str; }
 /* An error estimate as plain text, for a tooltip: 3·10⁻¹¹. */
 function errPlain(e) {
   var p = (e < 1e-15 ? 1e-15 : e).toExponential(0).split("e"), sup = "⁰¹²³⁴⁵⁶⁷⁸⁹";
@@ -617,8 +617,8 @@ function verifiedRow(e, rank, st, paper) {
         paper.notes ? [h("dt", { text: "On the printed cost" }), h("dd", { math: paper.notes })] : null] : null,
       h("dt", null, "Cost ", tex("J(f)")), h("dd", { text: fmtCost(r.cost) }),
       h("dt", { text: "Error estimate" }), h("dd", null, tex(errTex(r.error_estimate))),
-      h("dt", null, "First-stage cost ", tex("k^2\\,\\mathbb{E}[u_1^2]")), h("dd", { text: r.stage1.toFixed(9) }),
-      h("dt", null, "Estimation error ", tex("\\mathbb{E}[x_2^2]")), h("dd", { text: r.mmse.toFixed(9) }),
+      h("dt", null, "First-stage cost ", tex("k^2\\,\\mathbb{E}[u_1^2]")), h("dd", { text: r.stage1.toFixed(14) }),
+      h("dt", null, "Estimation error ", tex("\\mathbb{E}[x_2^2]")), h("dd", { text: r.mmse.toFixed(14) }),
       h("dt", { text: "Pieces" }), h("dd", { text: String(r.n_pieces) }),
       h("dt", { text: "Controller file" }), h("dd", null, h("a", { href: e.file, download: true, text: e.file })),
       h("dt", { text: "SHA-256" }), h("dd", null, h("code", { text: e.sha256.slice(0, 20) + "…" })),
@@ -1191,7 +1191,7 @@ function buildAgentPrompt(targetId, mode) {
       "1. Clone " + repo + " and run: pip install -r requirements.txt\n" +
       "2. Read README.md and inspect scripts/optimize_reference.py (the standing baseline).\n" +
       "3. Score candidates only with witsenhausen.evaluate(f, " + st.k + ", " + st.sigma + "). Build f with witsenhausen.odd_piecewise_affine(...), witsenhausen.PiecewiseAffine(...), or witsenhausen.from_points(...). You may use check=False during fast search, but verify final candidates with check=True. Do not edit witsenhausen/, tests/, scripts/, or data/results.json.\n" +
-      "4. A new record must beat the standing verified record in data/results.json by strictly more than 1e-9 plus both error estimates (<= 100,000 pieces, error estimate <= 1e-6).\n" +
+      "4. A new record must beat the standing verified record in data/results.json by strictly more than 1e-13 plus both error estimates (<= 100,000 pieces, error estimate <= 1e-6).\n" +
       "5. Save your controller to submissions/" + st.id + "/<your-slug>.json (schema witsenhausen-controller/v1, with today's YYYY-MM-DD \"date\", \"method\", \"claimed_cost\", and \"ai_assistance\" naming the AI model and what it did).\n" +
       "6. Run python scripts/score_all.py --check and open a pull request (or submit the validated JSON at " + contribUrl + "#" + st.id + ").\n" +
       "7. If you do not beat the record, report the best verified cost reached and what you tried.";
@@ -1202,7 +1202,7 @@ function buildAgentPrompt(targetId, mode) {
     "1. Clone " + repo + " and run: pip install -r requirements.txt\n" +
     "2. Read README.md, data/literature.json, and scripts/optimize_reference.py.\n" +
     "3. Score candidates only with witsenhausen.evaluate(f, k, sigma). You may use check=False during fast search, but verify final candidates with check=True. Do not edit witsenhausen/, tests/, scripts/, or data/results.json in a controller submission.\n" +
-    "4. A new record must beat the standing verified record in data/results.json by strictly more than 1e-9 plus both error estimates (<= 100,000 pieces, error estimate <= 1e-6).\n" +
+    "4. A new record must beat the standing verified record in data/results.json by strictly more than 1e-13 plus both error estimates (<= 100,000 pieces, error estimate <= 1e-6).\n" +
     "5. Save your controller to submissions/<setting-id>/<your-slug>.json (schema witsenhausen-controller/v1, with today's YYYY-MM-DD \"date\", \"method\", \"claimed_cost\", and \"ai_assistance\" naming the AI model and what it did).\n" +
     "6. Run python scripts/score_all.py --check and open a pull request (or submit the validated JSON at " + contribUrl + ").\n" +
     "7. If you do not beat a record, report the best verified cost reached and what you tried.";

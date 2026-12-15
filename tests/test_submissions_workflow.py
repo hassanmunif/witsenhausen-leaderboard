@@ -179,9 +179,9 @@ def test_compare_with_standing_verdicts():
     rec = next(e for e in bench["entries"] if e["id"] == bench["record_id"])
     rec_cost = rec["result"]["cost"]
 
-    better = {"result": {"cost": rec_cost - 1e-6, "error_estimate": 1e-11}}
-    tie = {"result": {"cost": rec_cost - 1e-11, "error_estimate": 1e-11}}
-    worse = {"result": {"cost": rec_cost + 1e-4, "error_estimate": 1e-11}}
+    better = {"result": {"cost": rec_cost - 1e-6, "error_estimate": 1e-14}}
+    tie = {"result": {"cost": rec_cost - 5e-14, "error_estimate": 1e-14}}
+    worse = {"result": {"cost": rec_cost + 1e-4, "error_estimate": 1e-14}}
 
     assert verify_issue.compare_with_standing(better, "k0.20_s5", results_doc)["verdict"] == "new_record"
     assert verify_issue.compare_with_standing(tie, "k0.20_s5", results_doc)["verdict"] == "tie"
@@ -320,7 +320,7 @@ def test_pr_summary_warns_when_core_files_modified_with_submissions():
     assert "[!WARNING]" in md
     assert "witsenhausen/evaluator.py" in md
     assert "data/results.json" in md
-    assert "0.960000000000" in md
+    assert "0.96000000000000" in md
 
 
 def test_pr_summary_clean_for_submission_only():

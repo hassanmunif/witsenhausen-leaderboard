@@ -47,11 +47,14 @@ def test_unresolved_costs_are_rejected():
     assert score_all.result_problems(result(cost=4e6, stage1=4e6, mmse=0.0, error_estimate=1.2e-5)) == []
 
 
-def test_huge_constant_controller_is_not_ranked(tmp_path):
-    """f(x) = 1e16 used to score about -5.6e31 and was accepted as the record."""
+def test_huge_constant_controller_scores_positively(tmp_path):
+    """f(x) = 1e16 used to score about -5.6e31 via E[X1^2] - E[g*^2] cancellation;
+    direct conditional-variance integration keeps MMSE non-negative."""
     path = write(tmp_path, {"type": "piecewise_affine", "breakpoints": [], "intercepts": [1e16], "slopes": [0.0]})
     _, entry, problems = score_all.score_file(path, BENCHMARK)
-    assert entry is None and any("negative" in p for p in problems)
+    assert problems == []
+    assert entry["result"]["mmse"] >= 0.0
+    assert entry["result"]["cost"] > 1e30
 
 
 def test_empty_ai_assistance_is_rejected(tmp_path):
@@ -109,13 +112,13 @@ def test_a_port_of_an_older_paper_is_accepted(tmp_path):
     assert problems == [] and (entry["date"], entry["verified_on"], entry["ported_by"]) == ("1968-02-01", "2026-11-17", "Someone")
 
 
-def entry(id_, cost, date, err=1e-11):
+def entry(id_, cost, date, err=1e-14):
     return {"id": id_, "name": id_, "authors": ["A"], "date": date, "result": {"cost": cost, "error_estimate": err}}
 
 
 def test_ties_share_a_rank_and_the_record_holder_comes_first():
-    tol = 1e-9
-    early, later = entry("early", 0.1669223117, "2017-12-01"), entry("later", 0.1669223112, "2026-11-16")
+    tol = 1e-13
+    early, later = entry("early", 0.1669223100957, "2017-12-01"), entry("later", 0.16692231009565, "2026-11-16")
     worse = entry("worse", 0.1670, "2001-03-01")
     entries = [worse, later, early]
     record, _ = score_all.assign_records(entries, tol)
@@ -125,7 +128,7 @@ def test_ties_share_a_rank_and_the_record_holder_comes_first():
 
 
 def test_a_clear_improvement_is_not_a_tie():
-    tol = 1e-9
+    tol = 1e-13
     entries = [entry("old", 0.1670, "2001-03-01"), entry("new", 0.1669, "2026-11-16")]
     record, _ = score_all.assign_records(entries, tol)
     out = score_all.ranked(entries, tol)

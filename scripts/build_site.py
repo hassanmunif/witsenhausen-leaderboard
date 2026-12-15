@@ -76,7 +76,7 @@ Check the latest standing records and lower bounds in data/results.json (or {api
 1. Clone {repo} and run: pip install -r requirements.txt
 2. Read README.md and inspect scripts/optimize_reference.py (the standing baseline).
 3. Score candidates only with witsenhausen.evaluate(f, k, sigma). Build f with witsenhausen.odd_piecewise_affine(...), witsenhausen.PiecewiseAffine(...), or witsenhausen.from_points(...). You may use check=False during fast search, but verify final candidates with check=True. Do not edit witsenhausen/, tests/, scripts/, or data/results.json in a controller submission.
-4. A new record must beat the standing verified record in data/results.json by strictly more than 1e-9 plus both error estimates (<= 100,000 pieces, error estimate <= 1e-6).
+4. A new record must beat the standing verified record in data/results.json by strictly more than 1e-13 plus both error estimates (<= 100,000 pieces, error estimate <= 1e-6).
 5. Save your controller to submissions/<setting-id>/<your-slug>.json (schema witsenhausen-controller/v1, with today's YYYY-MM-DD "date", "method", "claimed_cost", and "ai_assistance" naming the AI model and what it did).
 6. Run python scripts/score_all.py --check and open a pull request (or submit the validated JSON at {contribute_url}).
 7. If you do not beat a record, report the best verified cost reached and what you tried.
@@ -263,7 +263,7 @@ def build_llms_txt(site: dict, results: dict, literature: list) -> str:
             gap = f"{r['cost'] / lb:.2f}x" if lb > 0 else "-"
             holder = f"{rec['id']} ({', '.join(rec['authors'])})"
             lines.append(
-                f"| `{s['id']}` | {s['k']} | {s['sigma']} | `{r['cost']:.12f}` | `{r['error_estimate']:.1e}` | {holder} | `{lb:.5g}` | {gap} |"
+                f"| `{s['id']}` | {s['k']} | {s['sigma']} | `{r['cost']:.14f}` | `{r['error_estimate']:.1e}` | {holder} | `{lb:.5g}` | {gap} |"
             )
         else:
             lines.append(f"| `{s['id']}` | {s['k']} | {s['sigma']} | (none) | - | - | `{lb:.5g}` | - |")
@@ -296,7 +296,7 @@ def build_llms_txt(site: dict, results: dict, literature: list) -> str:
         "- Build controllers with `witsenhausen.odd_piecewise_affine(...)`, `witsenhausen.PiecewiseAffine(...)`, or `witsenhausen.from_points(...)`.",
         "- Score candidates with `witsenhausen.evaluate(f, k, sigma)` (you may pass `check=False` during inner loops, then verify final candidates with default `check=True`).",
         "- Avoid `< 10 sigma` noise truncation during optimization: cutting at `5 sigma` underestimates step-controller costs by ~`2.5e-5` (see `notes/tseng-tang-2017.md`).",
-        "- Note on `error_estimate`: `witsenhausen/evaluator.py` adds a `1e-12 * E[X1^2]` series term if any piece width is below `1e-3 * sigma`, and scales rounding error with `sqrt(n_pieces)`. Keeping piece widths above `1e-3 * sigma` and piece counts moderate keeps your error estimate small.",
+        "- Note on `error_estimate`: `witsenhausen/evaluator.py` integrates the conditional variance `E[Var(X1 | Y)]` directly without `E[X1^2] - E[g*(Y)^2]` cancellation, and scales rounding error with `cost * sqrt(n_pieces)`. Keeping piece counts moderate keeps your error estimate near `1e-14`.",
         "- Proven lower bounds live in `witsenhausen/bounds.py`; tightening a proven lower bound (via PR with a reference or proof) is also a major open target.",
         "",
         "## Submission format (`witsenhausen-controller/v1`)",

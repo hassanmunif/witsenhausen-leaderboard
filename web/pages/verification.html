@@ -3,7 +3,7 @@
 </header>
 <div class="prose">
   <p>Papers on this problem computed their costs with their own numerics, from Monte Carlo sampling to grids and quadrature rules. Recent results differ only in the sixth or seventh decimal, so the method matters: one published cost, for example, leaves out the noise beyond five standard deviations, which lowers it by about \(2.5 \times 10^{-5}\), far more than the gaps between recent results (see <a href="__REPO_URL__/blob/main/notes/tseng-tang-2017.md">the check</a>).</p>
-  <p>Here every verified cost is computed the same way: by one open evaluator, from a controller file anyone can download, with an error estimate below \(10^{-10}\).</p>
+  <p>Here every verified cost is computed the same way: by one open evaluator, from a controller file anyone can download, with an error estimate below \(10^{-13}\).</p>
 </div>
 
 <h2 class="subhead" id="procedure">Procedure</h2>
@@ -26,7 +26,7 @@
   </li>
 </ol>
 <div class="prose">
-  <p id="record-rule"><span class="runin">Record rule.</span> A verified submission sets a new record only if its cost is below the standing record by more than \(10^{-9}\) plus both error estimates. Otherwise it ties, and the record stays with the earlier entry.</p>
+  <p id="record-rule"><span class="runin">Record rule.</span> A verified submission sets a new record only if its cost is below the standing record by more than \(10^{-13}\) plus both error estimates. Otherwise it ties, and the record stays with the earlier entry. The \(10^{-13}\) margin is the fixed double-precision floor of the evaluator and will not be lowered further: because an optimal controller is curved rather than piecewise linear, subdividing the same design into more affine pieces lowers the cost indefinitely in tiny steps, so a fixed threshold avoids discretization churn and keeps the rule simple and stable for all contributors.</p>
 </div>
 
 <h2 class="subhead" id="reproducibility">Reproducibility</h2>
@@ -47,11 +47,11 @@ python -m witsenhausen score submissions/k0.20_s5/reference-curved-steps.json</c
 <div class="tablewrap"><table class="bt cards" id="checks">
   <thead><tr><th>Controller</th><th>Independent calculation</th><th class="num">Required agreement</th></tr></thead>
   <tbody>
-    <tr><td>Linear \(f(x) = \lambda x\), 28 combinations of \(k, \sigma, \lambda\)</td><td>Closed form \(k^2\sigma^2(\lambda - 1)^2 + \lambda^2\sigma^2/(1 + \lambda^2\sigma^2)\)</td><td class="num">\(10^{-10}\)</td></tr>
-    <tr><td>Two-point \(f(x) = \sigma\,\mathrm{sgn}(x)\), three settings</td><td>Adaptive quadrature of the two-point estimation error \(h\) in <a href="problem.html#eq-9">(9)</a></td><td class="num">\(10^{-10}\)</td></tr>
-    <tr><td>Flat three-level step</td><td>Gaussian-mixture estimation error by adaptive quadrature</td><td class="num">\(10^{-10}\)</td></tr>
-    <tr><td>Sloped steps, and a discontinuous \(f\) with mixed slopes</td><td>Brute-force two-dimensional Gauss–Legendre quadrature of <a href="problem.html#eq-5">(5)</a> and <a href="problem.html#eq-6">(6)</a></td><td class="num">\(5 \times 10^{-10}\)</td></tr>
-    <tr><td>The same \(f\) cut into 20,000 pieces</td><td>Invariance under redundant breakpoints</td><td class="num">\(2 \times 10^{-10}\)</td></tr>
+    <tr><td>Linear \(f(x) = \lambda x\), 28 combinations of \(k, \sigma, \lambda\)</td><td>Closed form \(k^2\sigma^2(\lambda - 1)^2 + \lambda^2\sigma^2/(1 + \lambda^2\sigma^2)\)</td><td class="num">\(10^{-13}\)</td></tr>
+    <tr><td>Two-point \(f(x) = \sigma\,\mathrm{sgn}(x)\), three settings</td><td>Adaptive quadrature of the two-point estimation error \(h\) in <a href="problem.html#eq-9">(9)</a></td><td class="num">\(10^{-13}\)</td></tr>
+    <tr><td>Flat three-level step</td><td>Gaussian-mixture estimation error by adaptive quadrature</td><td class="num">\(10^{-13}\)</td></tr>
+    <tr><td>Sloped steps, and a discontinuous \(f\) with mixed slopes</td><td>Brute-force two-dimensional Gauss–Legendre quadrature of <a href="problem.html#eq-5">(5)</a> and <a href="problem.html#eq-6">(6)</a></td><td class="num">\(10^{-12}\)</td></tr>
+    <tr><td>The same \(f\) cut into 20,000 pieces</td><td>Invariance under redundant breakpoints</td><td class="num">\(10^{-13}\)</td></tr>
     <tr><td>Benchmark baselines</td><td>Published values: best linear \(0.96\), two-point design \(0.404253\)</td><td class="num">all printed digits</td></tr>
   </tbody>
 </table></div>
@@ -62,12 +62,12 @@ python -m witsenhausen score submissions/k0.20_s5/reference-curved-steps.json</c
 <details class="more formulas" id="formulas">
   <summary>Formulas</summary>
   <div class="prose">
-    <p>A controller is submitted as a piecewise-affine function with finitely many pieces, \(f(x) = a_i + b_i x\) for \(x \in [t_i, t_{i+1})\), with jumps allowed. Steps and sloped steps are represented exactly; any other controller can be submitted as a piecewise-affine approximation, for example a sampled table. Since \(g_f(y)\) is a conditional mean, <a href="problem.html#eq-6">(6)</a> expands to</p>
-    <div class="eq" id="eq-11">\[ J(f) \;=\; k^2\,\mathbb{E}\!\left[(f(x_0) - x_0)^2\right] + \mathbb{E}\!\left[f(x_0)^2\right] - \mathbb{E}\!\left[g_f(y)^2\right]. \tag{11} \]</div>
-    <p>The first two terms are finite sums of truncated-Gaussian moments and are evaluated in closed form. For the third, each piece contributes in closed form to the density of \(y\):</p>
+    <p>A controller is submitted as a piecewise-affine function with finitely many pieces, \(f(x) = a_i + b_i x\) for \(x \in [t_i, t_{i+1})\), with jumps allowed. Steps and sloped steps are represented exactly; any other controller can be submitted as a piecewise-affine approximation, for example a sampled table. Since \(g_f(y) = \mathbb{E}[x_1 \mid y]\) is the conditional mean, <a href="problem.html#eq-6">(6)</a> writes as</p>
+    <div class="eq" id="eq-11">\[ J(f) \;=\; k^2\,\mathbb{E}\!\left[(f(x_0) - x_0)^2\right] + \mathbb{E}\!\left[\operatorname{Var}(x_1 \mid y)\right]. \tag{11} \]</div>
+    <p>The first term is a finite sum of truncated-Gaussian moments evaluated in closed form. For the second, integrating the conditional variance directly avoids the numerical cancellation in \(\mathbb{E}[x_1^2] - \mathbb{E}[g_f(y)^2]\): every term is non-negative. Given \(y\), each piece contributes in closed form to the density of \(y\):</p>
     <div class="eq" id="eq-12">\[ w_i(y) \;=\; \int_{t_i}^{t_{i+1}} \varphi_\sigma(x)\,\varphi(y - a_i - b_i x)\,\mathrm{d}x \;=\; \frac{1}{\sqrt{v_i}}\,\varphi\!\Big(\frac{y - a_i}{\sqrt{v_i}}\Big)\big[\Phi(\beta_i) - \Phi(\alpha_i)\big], \tag{12} \]</div>
-    <p>with \(v_i = 1 + b_i^2\sigma^2\), \(\mu_i = b_i\sigma^2 (y - a_i)/v_i\), \(s_i = \sigma/\sqrt{v_i}\), \(\alpha_i = (t_i - \mu_i)/s_i\) and \(\beta_i = (t_{i+1} - \mu_i)/s_i\). The density of \(y\) and the optimal second controller follow as</p>
-    <div class="eq" id="eq-13">\[ p_y(y) = \sum_i w_i(y), \qquad g_f(y) = \frac{1}{p_y(y)} \sum_i w_i(y)\left[a_i + b_i\Big(\mu_i + s_i\,\frac{\varphi(\alpha_i) - \varphi(\beta_i)}{\Phi(\beta_i) - \Phi(\alpha_i)}\Big)\right]. \tag{13} \]</div>
-    <p>The only numerical step is the one-dimensional integral \(\mathbb{E}[g_f(y)^2] = \int p_y(y)\,g_f(y)^2\,\mathrm{d}y\). It is computed with 16-point Gauss–Legendre rules on panels of width \(0.2\), and again on panels of width \(0.1\). The reported error estimate is the difference between the two results plus an allowance for rounding. All weights are handled in log space, so far tails neither underflow nor overflow. For every numerically verified entry on the <a href="leaderboard.html">leaderboard</a> the estimate is below \(10^{-10}\). A result is ranked only if it is finite and non-negative and its error estimate is at most \(10^{-6}\) (relative, for costs above 1).</p>
+    <p>with \(v_i = 1 + b_i^2\sigma^2\), \(\mu_i = b_i\sigma^2 (y - a_i)/v_i\), \(s_i = \sigma/\sqrt{v_i}\), \(\alpha_i = (t_i - \mu_i)/s_i\) and \(\beta_i = (t_{i+1} - \mu_i)/s_i\). Let \(m_i(y)\) and \(v_i^{\mathrm{cond}}(y)\) be the conditional mean and variance of \(a_i + b_i x_0\) given \(x_0 \in [t_i, t_{i+1})\) and \(y\) (evaluated in closed form, using midpoint expansions or Gauss–Legendre rules on short standardized intervals to avoid subtraction loss). With posterior weights \(\pi_i(y) = w_i(y) / p_y(y)\), the density, optimal second controller and conditional variance follow as</p>
+    <div class="eq" id="eq-13">\[ p_y(y) = \sum_i w_i(y), \qquad g_f(y) = \sum_i \pi_i(y)\,m_i(y), \qquad \operatorname{Var}(x_1 \mid y) = \sum_i \pi_i(y)\Big(v_i^{\mathrm{cond}}(y) + \big(m_i(y) - g_f(y)\big)^2\Big). \tag{13} \]</div>
+    <p>The only numerical step is the one-dimensional integral \(\mathbb{E}[\operatorname{Var}(x_1 \mid y)] = \int p_y(y)\,\operatorname{Var}(x_1 \mid y)\,\mathrm{d}y\). It is computed with 16-point Gauss–Legendre rules on panels of width \(0.2\), and again on panels of width \(0.1\). The reported error estimate is the difference between the two results plus an allowance for rounding. All weights are handled in log space, so far tails neither underflow nor overflow. For every numerically verified entry on the <a href="leaderboard.html">leaderboard</a> the estimate is below \(10^{-13}\). A result is ranked only if it is finite and non-negative and its error estimate is at most \(10^{-6}\) (relative, for costs above 1).</p>
   </div>
 </details>

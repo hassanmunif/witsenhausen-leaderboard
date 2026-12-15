@@ -68,10 +68,10 @@ def build_summary(files: list[str], results: dict) -> str:
         st, e = by_file[f]
         r = e["result"]
         rec = records[st["id"]]
-        rec_txt = f"`{rec['result']['cost']:.9f}`" if rec else "-"
+        rec_txt = f"`{rec['result']['cost']:.13f}`" if rec else "-"
         status = "**Record**" if e.get("is_record") else f"Rank `{'=' if e.get('tied') else ''}{e.get('rank')}`"
         lines.append(
-            f"| `{f}` | `{st['id']}` | `{r['cost']:.12f}` | `±{r['error_estimate']:.1e}` | "
+            f"| `{f}` | `{st['id']}` | `{r['cost']:.14f}` | `±{r['error_estimate']:.1e}` | "
             f"`{r['n_pieces']:,}` | {rec_txt} | {status} |"
         )
     return "\n".join(lines) + "\n"

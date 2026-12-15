@@ -567,7 +567,7 @@ def format_success_comment(
     delta_str = "-"
     standing_str = "none yet"
     if cmp["standing_cost"] is not None:
-        standing_str = f"`{cmp['standing_cost']:.12f}` (`{cmp['standing_id']}`)"
+        standing_str = f"`{cmp['standing_cost']:.14f}` (`{cmp['standing_id']}`)"
         sign = "+" if cmp["delta"] >= 0 else ""
         delta_str = f"`{sign}{cmp['delta']:.12e}`"
 
@@ -577,10 +577,10 @@ def format_success_comment(
         "| Field | Value |",
         "|---|---|",
         f"| Setting | `{setting['id']}` ($k = {setting['k']}$, $\\sigma = {setting['sigma']}$) |",
-        f"| Verified cost $J(f)$ | **`{r['cost']:.12f}`** |",
+        f"| Verified cost $J(f)$ | **`{r['cost']:.14f}`** |",
         f"| Error estimate | `± {r['error_estimate']:.2e}` |",
-        f"| First-stage cost $k^2 \\mathbb{{E}}[u_1^2]$ | `{r['stage1']:.12f}` |",
-        f"| Estimation error $\\mathbb{{E}}[x_2^2]$ | `{r['mmse']:.12f}` |",
+        f"| First-stage cost $k^2 \\mathbb{{E}}[u_1^2]$ | `{r['stage1']:.14f}` |",
+        f"| Estimation error $\\mathbb{{E}}[x_2^2]$ | `{r['mmse']:.14f}` |",
         f"| Pieces / quadrature nodes | `{r['n_pieces']:,}` / `{r['n_nodes']:,}` ({entry['eval_seconds']} s) |",
         f"| Standing verified record | {standing_str} |",
         f"| Delta vs. standing record | {delta_str} |",
@@ -686,14 +686,14 @@ def verify_issue_body(
     )
     r = entry["result"]
     verdict_tag = {"new_record": "NEW RECORD", "tie": "TIE", "verified": "VERIFIED"}[cmp["verdict"]]
-    pr_title = f"Submission ({setting['id']}): {entry['name']} [{r['cost']:.9f}]"
+    pr_title = f"Submission ({setting['id']}): {entry['name']} [{r['cost']:.13f}]"
     pr_body = (
         f"Automated pull request from issue #{issue_number} (submitted by @{issue_author}).\n\n"
         if issue_number else "Automated pull request from issue submission.\n\n"
     ) + (
         f"- **Verdict:** {verdict_tag}\n"
         f"- **Setting:** `{setting['id']}` (k = {setting['k']}, sigma = {setting['sigma']})\n"
-        f"- **Verified cost:** `{r['cost']:.12f} ± {r['error_estimate']:.2e}`\n"
+        f"- **Verified cost:** `{r['cost']:.14f} ± {r['error_estimate']:.2e}`\n"
         f"- **File:** `{target_rel}`\n"
         f"- **Auto-merge eligible:** {'yes' if auto_merge else 'no'}\n"
         + (f"- **AI assistance:** {entry['ai_assistance']}\n" if entry.get("ai_assistance") else "")

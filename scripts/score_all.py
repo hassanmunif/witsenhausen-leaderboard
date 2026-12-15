@@ -335,7 +335,7 @@ def main(argv=None):
                 continue
             entries.append(entry)
             r = entry["result"]
-            print(f"  {s['id']:>9}  {r['cost']:.10f} ± {r['error_estimate']:.1e}  {entry['name']}")
+            print(f"  {s['id']:>9}  {r['cost']:.14f} ± {r['error_estimate']:.1e}  {entry['name']}")
         record, history = assign_records(entries, tol)
         entries = ranked(entries, tol)
         b = bounds[s["id"]]

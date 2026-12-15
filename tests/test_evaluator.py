@@ -26,7 +26,7 @@ from witsenhausen import (  # noqa: E402
     two_point,
 )
 
-TOL = 1e-10
+TOL = 1e-13
 
 
 def phi(z):
@@ -40,7 +40,7 @@ def test_linear_closed_form(k, sigma, lam):
     exact = k * k * sigma * sigma * (lam - 1) ** 2 + lam * lam * sigma * sigma / (1 + lam * lam * sigma * sigma)
     r = evaluate(linear(lam), k, sigma)
     assert abs(r.cost - exact) < TOL
-    assert r.error_estimate < 1e-9
+    assert r.error_estimate < 1e-13
 
 
 def bpsk_mmse(a):
@@ -143,7 +143,7 @@ def test_sloped_steps_against_brute_force():
     )
     r = evaluate(f, k, sigma)
     bf = brute_force_cost(f, k, sigma)
-    assert abs(r.cost - bf) < 5e-10
+    assert abs(r.cost - bf) < 1e-12
 
 
 def test_general_piecewise_against_brute_force():
@@ -153,7 +153,7 @@ def test_general_piecewise_against_brute_force():
                         [0.4, 2.0, 0.0, 1.3, -0.2, 1.0])
     r = evaluate(f, k, sigma)
     bf = brute_force_cost(f, k, sigma)
-    assert abs(r.cost - bf) < 5e-10
+    assert abs(r.cost - bf) < 1e-12
 
 
 # ----------------------------------------------------------------- invariance
@@ -164,7 +164,7 @@ def test_redundant_breakpoints_do_not_change_cost():
     r1 = evaluate(f, k, sigma)
     r2 = evaluate(fine, k, sigma)
     assert fine.n_pieces > 20000
-    assert abs(r1.cost - r2.cost) < 2e-10
+    assert abs(r1.cost - r2.cost) < 1e-13
 
 
 def test_odd_and_points_constructors_agree():
@@ -192,3 +192,12 @@ def test_trunc_moments_far_tail_narrow_interval_stays_in_bounds():
         assert lo <= float(mu) <= hi
         assert float(var) >= 0.0
         assert not math.isnan(float(lp))
+
+
+def test_mmse_is_invariant_to_large_constant_offset():
+    """Shifting f by a large constant must not lose precision in MMSE."""
+    f0 = two_point(5.0)
+    f1 = PiecewiseAffine([0.0], [1e8 - 5.0, 1e8 + 5.0], [0.0, 0.0])
+    r0 = evaluate(f0, 0.0, 5.0)
+    r1 = evaluate(f1, 0.0, 5.0)
+    assert abs(r0.mmse - r1.mmse) < 1e-13

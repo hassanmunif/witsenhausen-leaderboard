@@ -14,7 +14,7 @@
     {"id": "k0.50_s5", "k": 0.5, "sigma": 5.0, "label": "k = 0.5", "description": "Costlier first-stage control; nonlinear gains shrink."}
   ],
   "record_rule": {
-    "tolerance": 1e-9,
-    "text": "A verified submission sets a new record only if its cost is below the current record by more than 1e-9 plus both evaluator error estimates."
+    "tolerance": 1e-13,
+    "text": "A verified submission sets a new record only if its cost is below the current record by more than 1e-13 plus both evaluator error estimates."
   }
 }
