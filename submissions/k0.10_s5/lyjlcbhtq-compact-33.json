@@ -1,0 +1,79 @@
+{
+ "schema": "witsenhausen-controller/v1",
+ "name": "Geometric mesh (33 pieces)",
+ "authors": [
+  "lyjlcbhtq"
+ ],
+ "date": "2026-12-15",
+ "setting": {
+  "k": 0.1,
+  "sigma": 5.0
+ },
+ "method": "Use Gaussian collocation on an odd staircase, then allocate affine pieces by weighted distortion reduction.",
+ "source": {
+  "kind": "code",
+  "url": "https://github.com/lyjlcbhtq/witsenhausen-leaderboard/tree/bbc8f3a32f10f99bf9e767d4ede52793ba44ab0e/research/dec15_k10"
+ },
+ "ai_assistance": "OpenAI Codex derived the method, implemented and ran the solver and checked the serialized result against the reference evaluator and separate numerical integration.",
+ "notes": "A compact alternative at the resolution of the record rule. Its evaluated cost is slightly higher than Kaiqing Zhang’s current record. No record improvement is claimed.",
+ "claimed_cost": 0.052319619095150524,
+ "controller": {
+  "type": "odd_piecewise_affine",
+  "breakpoints": [
+   2.064042799719971,
+   3.714487944516558,
+   4.598218572773675,
+   5.520267447473538,
+   6.491273117980617,
+   7.525305691556086,
+   8.641806338539448,
+   9.869091722386145,
+   11.251281687252844,
+   12.626541880670105,
+   14.244278224708948,
+   16.265391797992436,
+   19.1127806695541,
+   21.66626472397018,
+   27.47321991970943,
+   36.44909720621514
+  ],
+  "intercepts": [
+   0.0,
+   1.4965332007059462e-06,
+   7.326233318692875,
+   7.326201683990999,
+   7.326162811916098,
+   7.326115638361326,
+   7.326058633762862,
+   7.325989542762547,
+   7.325904895095422,
+   14.904427633831574,
+   14.904191035259817,
+   14.903877980297986,
+   14.903428063474058,
+   22.917900469892693,
+   22.916775037020575,
+   31.49405994047797,
+   40.725940397709735
+  ],
+  "slopes": [
+   0.009605578409873071,
+   0.009604853360372688,
+   0.00950048443628986,
+   0.009507364209701002,
+   0.009514405911080761,
+   0.009521673138004403,
+   0.00952924819220156,
+   0.00953724316427206,
+   0.00954582021163425,
+   0.009319308288236046,
+   0.009338046480687494,
+   0.009360024074560082,
+   0.009387685063579943,
+   0.009150383238376004,
+   0.009202327257636237,
+   0.009008883361657545,
+   0.00886432170140457
+  ]
+ }
+}
