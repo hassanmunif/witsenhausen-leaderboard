@@ -237,14 +237,23 @@ def rows(page, tbody_id):
 
 
 def home(page, data, _):
-    out = [f"#{i} has no chart" for i in ("gap", "hero-plot") if i not in page.ids or not any(n.tag == "svg" for n in page.ids[i].iter())]
-    if len(page.ids["claims"].kids("li") if "claims" in page.ids else []) < 2:
-        out.append("#claims shows fewer than two numbers")
+    out = []
+    if "progress-plot" not in page.ids or not any(n.tag == "svg" for n in page.ids["progress-plot"].iter()):
+        out.append("#progress-plot has no chart")
+    elif not any(n.tag == "g" and n.has_class("inlegend") for n in page.ids["progress-plot"].iter()):
+        out.append("#progress-plot has no in-figure legend")
     st = next(s for s in data["settings"] if s["id"] == data["benchmark"])
     claims = [r for r in data["literature"] if r["setting"] == st["id"] and not r.get("verified_by") and not r.get("disputed")]
     shown, want = len(rows(page, "top-rows")), min(5, len(st["entries"]) + len(claims))
     if shown != want:
         out.append(f"#top-rows shows {shown} entries, expected {want}")
+    extra_bounds = [b for b in data.get("bounds_literature", []) if b["setting"] == st["id"] and not b.get("disputed")]
+    shown_b, want_b = len(rows(page, "top-bound-rows")), min(4, len(st["lower_bounds"]["bounds"]) + len(extra_bounds))
+    if shown_b != want_b:
+        out.append(f"#top-bound-rows shows {shown_b} entries, expected {want_b}")
+    news_n = len(page.ids["news-list"].kids("li") if "news-list" in page.ids else [])
+    if data.get("news") and news_n == 0:
+        out.append("#news-list is empty")
     return out
 
 
@@ -259,7 +268,8 @@ def leaderboard(page, data, sid):
     missing = [e["id"] for e in st["entries"] if f"{e['result']['cost']:.13f}" not in table]  # shown to thirteen decimals
     if missing:
         out.append("verified entries missing from the table: " + ", ".join(missing))
-    nb, wb = len(rows(page, "bound-rows")), len(st["lower_bounds"]["bounds"])
+    extra_bounds = [b for b in data.get("bounds_literature", []) if b["setting"] == sid and not b.get("disputed")]
+    nb, wb = len(rows(page, "bound-rows")), len(st["lower_bounds"]["bounds"]) + len(extra_bounds)
     if nb != wb:
         out.append(f"{nb} lower-bound rows, expected {wb}")
     return out

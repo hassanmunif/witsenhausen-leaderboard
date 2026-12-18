@@ -1,0 +1,23 @@
+{
+  "note": "Short, reverse-chronological updates shown on the front page (latest four by default). Dates are YYYY-MM-DD. Text may contain inline LaTeX between dollar signs.",
+  "entries": [
+    {
+      "date": "2026-12-18",
+      "text": "Added a lower-bounds leaderboard with December 2026 Lean-verified and claimed bounds.",
+      "link": "leaderboard.html#lower-bounds",
+      "link_text": "Lower bounds"
+    },
+    {
+      "date": "2026-12-15",
+      "text": "Upgraded the reference evaluator to v1.1.0 (error estimates below $10^{-13}$) and tightened the record rule to $10^{-13}$.",
+      "link": "verification.html#record-rule",
+      "link_text": "Record rule"
+    },
+    {
+      "date": "2026-12-14",
+      "text": "New verified controller records across all five settings by Kaiqing Zhang, reaching $0.1669223100955$ at the benchmark.",
+      "link": "leaderboard.html#k0.20_s5/kaiqing-zhang-optimal",
+      "link_text": "View record"
+    }
+  ]
+}

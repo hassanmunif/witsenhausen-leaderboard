@@ -1,34 +1,41 @@
 <div class="title">
   <h1>Witsenhausen’s counterexample</h1>
-  <p class="subtitle">A verified leaderboard for a control problem that has been open since 1968</p>
-  <p class="actions"><a class="button primary" href="leaderboard.html">See the leaderboard</a><a class="button" href="contribute.html">Submit a controller</a></p>
+  <p class="subtitle">A verified leaderboard for a decentralized control problem open since 1968</p>
+  <p class="actions"><a class="button primary" href="leaderboard.html#controllers">Controllers</a><a class="button" href="leaderboard.html#lower-bounds">Lower bounds</a><a class="button" href="contribute.html">Submit a controller</a></p>
 </div>
-<div class="hero">
-  <div>
-    <div class="prose">
-      <p>Two controllers act in turn on a Gaussian state \(x_0\). The first sees \(x_0\) exactly and moves it to \(x_1 = f(x_0)\), paying for every push. The second acts for free but sees \(x_1\) only through noise. The dynamics are linear, the cost is quadratic and the noise is Gaussian, yet Witsenhausen showed in 1968 that the best controllers are not linear. The optimal pair is still unknown.</p>
-      <p>This site tracks the best controllers found so far and the best proven lower bounds. Every verified cost is recomputed from a controller file by a <a href="verification.html">reference evaluator</a>. At the standard benchmark, \(k = 0.2\) and \(\sigma = 5\), the optimal cost \(J^\star\) is known only to lie in the shaded interval:</p>
-    </div>
-    <figure>
-      <div class="chartbox" id="gap"></div>
-      <p class="cap" id="gapcap"></p>
-    </figure>
-    <ul class="claims" id="claims"></ul>
+<section class="progress" aria-labelledby="progress-heading">
+  <div class="tablehead">
+    <h2 class="subhead" id="progress-heading">Closing the gap on \(J^\star(0.2, 5)\)</h2>
+    <a href="history.html">Detailed record history →</a>
   </div>
-  <figure id="figure-1">
-    <p class="hint" aria-hidden="true">Hover over the plot to read values</p>
-    <div class="chartbox" id="hero-plot"></div>
-    <figcaption class="cap" id="hero-cap"></figcaption>
+  <figure>
+    <div class="chartbox" id="progress-plot"></div>
+    <figcaption class="cap" id="progress-cap"></figcaption>
   </figure>
-</div>
+</section>
+<section class="newslist" id="news" aria-labelledby="news-heading">
+  <h2 class="subhead" id="news-heading">Recent updates</h2>
+  <ul class="news" id="news-list"></ul>
+</section>
 <section class="toplist" aria-labelledby="top-five">
   <div class="tablehead">
-    <h2 class="subhead" id="top-five">Leaderboard</h2>
-    <a href="leaderboard.html">Full leaderboard →</a>
+    <h2 class="subhead" id="top-five">Controllers</h2>
+    <a href="leaderboard.html#controllers">Full controllers leaderboard →</a>
   </div>
-  <p class="cap above">The five lowest costs at the benchmark, \(k = 0.2\), \(\sigma = 5\).</p>
+  <p class="cap above">Five lowest upper bounds on \(J^\star(0.2, 5)\).</p>
   <div class="tablewrap"><table class="bt stack" id="top-board">
-    <thead><tr><th class="num">Rank</th><th>Cost \(J(f)\)</th><th>Evidence level</th><th>Controller \(f\)</th><th>Author</th><th>Date</th></tr></thead>
+    <thead><tr><th class="num">Rank</th><th>Upper bound</th><th>Evidence level</th><th>Controller \(f\)</th><th>Author</th><th>Date</th></tr></thead>
     <tbody id="top-rows"></tbody>
+  </table></div>
+</section>
+<section class="toplist" aria-labelledby="top-bounds-heading">
+  <div class="tablehead">
+    <h2 class="subhead" id="top-bounds-heading">Lower bounds</h2>
+    <a href="leaderboard.html#lower-bounds">Full lower-bounds leaderboard →</a>
+  </div>
+  <p class="cap above">Strongest lower bounds on \(J^\star(0.2, 5)\).</p>
+  <div class="tablewrap"><table class="bt stack" id="top-bounds">
+    <thead><tr><th class="num">Rank</th><th>Lower bound</th><th>Evidence level</th><th>Name</th><th>Author</th><th>Date</th></tr></thead>
+    <tbody id="top-bound-rows"></tbody>
   </table></div>
 </section>

@@ -6,21 +6,31 @@
   <details class="more">
     <summary>Evidence levels, tags, ranks and dates</summary>
     <ul class="evidence">
-      <li><span class="ev numerical">Numerically verified</span>: recomputed here from a controller file by the <a href="verification.html">reference evaluator</a>.</li>
-      <li><span class="ev claimed">Claimed</span>: printed in a paper, not checked.</li>
-      <li><span class="ev peer">Peer-reviewed</span>: a bound with a published proof, computed here and rounded down.</li>
+      <li><span class="ev numerical">Numerically verified</span>: for controllers, recomputed here from a controller file by the <a href="verification.html">reference evaluator</a>; for lower bounds, a computer-assisted bound independently replayed here.</li>
+      <li><span class="ev lean">Lean-verified</span>: a lower bound proved end-to-end in Lean (standard axioms only) with public proof files.</li>
+      <li><span class="ev peer">Peer-reviewed</span>: a lower bound with a published proof in a peer-reviewed venue; parametric bounds are computed here and rounded down.</li>
+      <li><span class="ev claimed">Claimed</span>: stated in a paper or preprint, not yet peer-reviewed or independently verified here.</li>
     </ul>
-    <p>An evidence level opens the evidence behind its entry: the controller file of a verified cost, the paper of a claimed cost or of a lower bound. Links that leave this site are marked ↗.</p>
-    <p>A claimed cost is marked <span class="tag">disputed</span> when there is evidence that the printed number is not the cost of the paper’s controller. Disputed claims are hidden unless you tick Disputed. They are not ranked, and their details give the reason.</p>
+    <p>An evidence level opens the evidence behind its entry: the controller file of a verified cost, the audit or verification record of a verified lower bound, or the paper or repository of a claimed entry or peer-reviewed bound. Links that leave this site are marked ↗.</p>
+    <p>A claimed cost or lower bound is marked <span class="tag">disputed</span> when there is evidence against it. Disputed claims are hidden unless you tick Disputed. They are not ranked, and their details give the reason.</p>
     <p>An entry tagged <span class="tag ai">AI-assisted</span> was found with the help of an AI model, as its authors declare. Its tooltip and its details say which model and what it did.</p>
-    <p>The verified entry marked <span class="tag record">record</span> holds the record under the <a href="verification.html#record-rule">record rule</a>: it was the first to reach its cost. Verified costs within the record rule’s margin share a rank, shown as =1, with the record holder listed first. Ranks count every verified entry and every claim that is not disputed, so they stay the same when you untick an evidence level.</p>
+    <p>The verified entry marked <span class="tag record">record</span> holds the record under the <a href="verification.html#record-rule">record rule</a>: it was the first to reach its cost. Verified costs within the record rule’s margin share a rank, shown as =1, with the record holder listed first. Ranks count every non-disputed entry in a table, so they stay the same when you untick an evidence level.</p>
     <p>Entries marked <em>(this site)</em> come from this site’s reference optimizer, run by the maintainer. They are scored by the same evaluator as every other entry, and their files and code are public (<a href="about.html#interests">conflict of interest</a>).</p>
-    <p>Costs are shown to thirteen decimals at most; the full value is in the tooltip and in the details. A controller taken from a paper is dated by the paper’s year; its details name who made the controller file and when it was verified here.</p>
+    <p>Costs and lower bounds are shown to thirteen decimals at most (lower bounds are never rounded up); the full value is in the tooltip and in the details. A controller taken from a paper is dated by the paper’s year; its details name who made the controller file and when it was verified here.</p>
   </details>
 </div>
-<div class="controls"><label for="setting">Setting</label><select id="setting"></select><a class="submit-link" id="setting-submit" href="contribute.html">Submit for this setting →</a></div>
+<div class="controls">
+  <label for="setting">Setting</label><select id="setting"></select>
+  <div class="seg" id="board-view" role="group" aria-label="Leaderboard sections">
+    <button type="button" id="view-all" aria-pressed="true">All</button>
+    <button type="button" id="view-controllers" aria-pressed="false">Controllers</button>
+    <button type="button" id="view-bounds" aria-pressed="false">Lower bounds</button>
+  </div>
+  <a class="submit-link" id="setting-submit" href="contribute.html">Submit for this setting →</a>
+</div>
 <div class="scorebar" id="scorebar"></div>
 
+<section id="controllers-sec">
 <div class="tablehead">
   <h2 class="subhead" id="controllers">Controllers</h2>
   <div class="ticks" role="group" aria-label="Evidence levels to show">
@@ -35,9 +45,21 @@
   </tr></thead>
   <tbody id="board-rows"></tbody>
 </table></div>
+</section>
 
-<h2 class="subhead" id="lower-bounds">Lower bounds</h2>
+<section id="bounds-sec">
+<div class="tablehead">
+  <h2 class="subhead" id="lower-bounds">Lower bounds</h2>
+  <div class="ticks" id="bound-ticks" role="group" aria-label="Lower-bound evidence levels to show">
+    <label id="bound-peer-toggle" title="Proved in a peer-reviewed paper"><input type="checkbox" id="show-bound-peer" checked> <span class="ev peer">Peer-reviewed</span></label>
+    <label id="bound-lean-toggle" title="Formal Lean proof independently replayed and audited here"><input type="checkbox" id="show-bound-lean" checked> <span class="ev lean">Lean-verified</span></label>
+    <label id="bound-numerical-toggle" title="Computer-assisted bound independently replayed here"><input type="checkbox" id="show-bound-numerical" checked> <span class="ev numerical">Numerically verified</span></label>
+    <label id="bound-claimed-toggle" title="Stated in a preprint or manuscript, not yet peer-reviewed or independently verified here"><input type="checkbox" id="show-bound-claimed" checked> <span class="ev claimed">Claimed</span></label>
+    <label id="bound-disputed-toggle" title="Claimed lower bounds with evidence against them; not ranked"><input type="checkbox" id="show-bound-disputed"> <span class="ev disputed">Disputed (<span id="n-bound-disputed">0</span>)</span></label>
+  </div>
+</div>
 <div class="tablewrap"><table class="bt stack" id="bounds">
-  <thead><tr><th class="num">Rank</th><th>Bound</th><th>Evidence level</th><th>Name</th><th>Author</th><th>Date</th></tr></thead>
+  <thead><tr><th class="num">Rank</th><th>Bound</th><th>Evidence level</th><th>Name</th><th>Author</th><th>Date</th><th><span class="sr-only">Details</span></th></tr></thead>
   <tbody id="bound-rows"></tbody>
 </table></div>
+</section>

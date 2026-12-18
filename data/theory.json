@@ -200,6 +200,26 @@
    "url": "https://arxiv.org/abs/2610.25853",
    "evidence": "Preprint",
    "claim": "Optimal policies are either linear or not tame. The paper gives the exact region of parameters where a linear policy is optimal, with an essentially unique closed form there. Everywhere else, the benchmark included, no optimal first-stage policy is definable in any o-minimal expansion of the ordered real field."
+  },
+  {
+   "year": 2026,
+   "kind": "Lower bound / certificate",
+   "authors": "H. Munif, G. Mergen, V. S. Varma, S. Lasaulce, Q. Zhu",
+   "title": "Finite certificates for the scalar Witsenhausen problem",
+   "venue": "Manuscript, December 2026 (Lean 4 companion)",
+   "url": "https://github.com/hassanmunif/witsenhausen-scalar-certificates",
+   "evidence": "Preprint",
+   "claim": "Compares the Gaussian problem with finite-support source problems for any positive $k$ and $\\sigma$, separating displacement and estimation costs to combine bounds across control weights. With a Lean 4 certificate, claims $J^\\star(1/5, 5) \\ge 0.165435159591612$ (within $0.9\\%$ of an explicit policy) and a $1\\%$ guarantee for $0.1987 \\le k \\le 0.2002$ at $\\sigma = 5$."
+  },
+  {
+   "year": 2026,
+   "kind": "Structure & global bound",
+   "authors": "T. Quartz, I. O. Shevchenko, H. De Sterck, J. Liu",
+   "title": "Optimal transport, signaling structure and global bounds for Witsenhausen's counterexample",
+   "venue": "arXiv:2612.29310",
+   "url": "https://arxiv.org/abs/2612.29310",
+   "evidence": "Preprint",
+   "claim": "Develops a variational calculus for Gaussian mixtures and a Bellman comparison showing that at the benchmark $k = 1/5$, $\\sigma = 5$, every optimal sender has a nondecreasing version with four or five gently rising steps near the origin (slope below $1/20$) separated by jumps exceeding six noise standard deviations, certifying $J^\\star \\ge 0.1669091$ (within $0.01\\%$ of an explicit policy), with a companion repository claiming a further interval-arithmetic refinement."
   }
  ]
 }

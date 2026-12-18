@@ -34,8 +34,7 @@ PAGES = [
      "description": "A verified leaderboard for Witsenhausen's counterexample: the best controllers found so far, "
                     "proven lower bounds, and the history of records."},
     {"slug": "leaderboard", "nav": "Leaderboard", "title": "Leaderboard", "data": True,
-     "description": "Controllers for Witsenhausen's counterexample ranked by cost, each marked claimed or numerically verified, "
-                    "and the proven lower bounds."},
+     "description": "Controllers for Witsenhausen's counterexample ranked by cost, and lower bounds ranked by value, each with its evidence level."},
     {"slug": "problem", "nav": "Problem", "title": "The problem", "data": False,
      "description": "The formal statement of Witsenhausen's counterexample, why it is hard, its reduction to a single function, and lower bounds."},
     {"slug": "verification", "nav": "Verification", "title": "Verification", "data": False,
@@ -170,7 +169,7 @@ def social_html(site: dict, page: dict, title: str) -> str:
     ])
 
 
-def build_api_leaderboard(site: dict, results: dict, literature: list) -> dict:
+def build_api_leaderboard(site: dict, results: dict, literature: list, bounds_literature: list) -> dict:
     """Compact machine-readable leaderboard JSON (omits large plot sample arrays)."""
     base = site.get("site_url", "").rstrip("/")
     settings_out = []
@@ -219,10 +218,11 @@ def build_api_leaderboard(site: dict, results: dict, literature: list) -> dict:
         "benchmark": results["benchmark"],
         "settings": settings_out,
         "literature": literature,
+        "bounds_literature": bounds_literature,
     }
 
 
-def build_llms_txt(site: dict, results: dict, literature: list) -> str:
+def build_llms_txt(site: dict, results: dict, literature: list, bounds_literature: list) -> str:
     """Single-file entry point for AI agents following the llms.txt convention."""
     base = site.get("site_url", "").rstrip("/")
     repo = site.get("repo_url", "").rstrip("/")
@@ -281,6 +281,19 @@ def build_llms_txt(site: dict, results: dict, literature: list) -> str:
                 f"- `{r['setting']}`: `{r['reported_as']}` by {r['authors']} ({r['year']}), {r['method']} ({r['url']})"
             )
 
+    extra_bounds = [b for b in bounds_literature if not b.get("disputed")]
+    if extra_bounds:
+        lines += [
+            "",
+            "## Additional lower bounds (data/bounds_literature.json)",
+            "Setting-specific lower bounds tracked alongside the parametric peer-reviewed bounds in `witsenhausen/bounds.py`:",
+            "",
+        ]
+        for b in sorted(extra_bounds, key=lambda x: (x["setting"], -x["reported_bound"])):
+            lines.append(
+                f"- `{b['setting']}`: `{b['reported_as']}` [{b['evidence']}], {b['name']} by {b['authors']} ({b['date']}) ({b['url']})"
+            )
+
     lines += [
         "",
         "## Quickstart for AI agents",
@@ -297,7 +310,7 @@ def build_llms_txt(site: dict, results: dict, literature: list) -> str:
         "- Score candidates with `witsenhausen.evaluate(f, k, sigma)` (you may pass `check=False` during inner loops, then verify final candidates with default `check=True`).",
         "- Avoid `< 10 sigma` noise truncation during optimization: cutting at `5 sigma` underestimates step-controller costs by ~`2.5e-5` (see `notes/tseng-tang-2017.md`).",
         "- Note on `error_estimate`: `witsenhausen/evaluator.py` integrates the conditional variance `E[Var(X1 | Y)]` directly without `E[X1^2] - E[g*(Y)^2]` cancellation, and scales rounding error with `cost * sqrt(n_pieces)`. Keeping piece counts moderate keeps your error estimate near `1e-14`.",
-        "- Proven lower bounds live in `witsenhausen/bounds.py`; tightening a proven lower bound (via PR with a reference or proof) is also a major open target.",
+        "- Parametric peer-reviewed lower bounds live in `witsenhausen/bounds.py`, and setting-specific / preprint / machine-checked bounds live in `data/bounds_literature.json`; tightening a lower bound or independently auditing a claimed Lean/interval-arithmetic bound (via PR) is also a major open target.",
         "",
         "## Submission format (`witsenhausen-controller/v1`)",
         "Place your file at `submissions/<setting-id>/<your-slug>.json`.",
@@ -346,7 +359,9 @@ def main():
     site = load(ROOT / "data" / "site.json")
     results = load(ROOT / "data" / "results.json")
     literature = load(ROOT / "data" / "literature.json")["results"]
+    bounds_literature = load(ROOT / "data" / "bounds_literature.json")["bounds"]
     theory = load(ROOT / "data" / "theory.json")["entries"]
+    news = load(ROOT / "data" / "news.json")["entries"]
 
     repo = site.get("repo_url", "")
     base_url = site.get("site_url", "").rstrip("/")
@@ -361,7 +376,9 @@ def main():
         "limits": LIMITS,
         "settings": results["settings"],
         "literature": literature,
+        "bounds_literature": bounds_literature,
         "theory": theory,
+        "news": news,
         "example": compact_json(EXAMPLE),
     }
     # The prompt for AI agents is only published when data/site.json says so.
@@ -442,10 +459,10 @@ def main():
     shutil.copytree(ROOT / "submissions", SITE / "submissions", dirs_exist_ok=True)
 
     # Machine-readable endpoints for AI agents and search engines
-    (SITE / "llms.txt").write_text(build_llms_txt(site, results, literature), encoding="utf-8")
+    (SITE / "llms.txt").write_text(build_llms_txt(site, results, literature, bounds_literature), encoding="utf-8")
     (SITE / "api").mkdir(exist_ok=True)
     (SITE / "api" / "leaderboard.json").write_text(
-        json.dumps(build_api_leaderboard(site, results, literature), indent=1, ensure_ascii=False) + "\n",
+        json.dumps(build_api_leaderboard(site, results, literature, bounds_literature), indent=1, ensure_ascii=False) + "\n",
         encoding="utf-8",
     )
     if (ROOT / "schemas").is_dir():

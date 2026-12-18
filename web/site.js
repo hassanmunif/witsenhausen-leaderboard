@@ -101,6 +101,11 @@ function fmtCost(c) { return c.toFixed(15); }
    cell's tooltip and in Details. */
 function shortCost(c) { return c.toFixed(13); }
 function shortPrinted(str) { var m = /\.(\d+)$/.exec(str); return m && m[1].length > 13 ? Number(str).toFixed(13) : str; }
+/* Truncate a decimal lower-bound string past 13 decimal places without ever rounding up. */
+function shortBound(str) {
+  var s = String(str), i = s.indexOf(".");
+  return i >= 0 && s.length - i - 1 > 13 ? s.slice(0, i + 14) : s;
+}
 /* An error estimate as plain text, for a tooltip: 3·10⁻¹¹. */
 function errPlain(e) {
   var p = (e < 1e-15 ? 1e-15 : e).toExponential(0).split("e"), sup = "⁰¹²³⁴⁵⁶⁷⁸⁹";
@@ -143,6 +148,86 @@ function openClaims(id) {
 }
 function bestClaim(id) {
   return openClaims(id).sort(function (a, b) { return a.reported_cost - b.reported_cost; })[0];
+}
+/* Lower bounds: combine the parametric peer-reviewed bounds computed in witsenhausen/bounds.py with
+   setting-specific bounds from data/bounds_literature.json. */
+var VERIFIED_BOUND_LEVELS = { "Peer-reviewed": 1, "Lean-verified": 1, "Numerically verified": 1 };
+var BOUND_IDEA = {
+  grover_sahai: "information-theoretic",
+  grover_park_sahai: "sphere packing",
+  genie_two_point: "second controller told $|x_0|$",
+  grover_wagner_sahai: "information embedding"
+};
+function allLowerBounds(st) {
+  var out = [], bs = (st.lower_bounds && st.lower_bounds.bounds) || {};
+  Object.keys(bs).forEach(function (k) {
+    var b = bs[k];
+    out.push({
+      id: k,
+      setting: st.id,
+      parametric: true,
+      value: b.value,
+      value_rounded_down: b.value_rounded_down,
+      display: fmtBound(b.value_rounded_down),
+      full_value: b.value.toPrecision(10),
+      evidence: b.evidence,
+      name: b.label,
+      equation: b.equation,
+      idea: BOUND_IDEA[k] || null,
+      authors: b.authors,
+      year: b.year,
+      date: String(b.year),
+      url: b.source,
+      source_label: b.source_label,
+      note: b.note,
+      disputed: null
+    });
+  });
+  (D.bounds_literature || []).forEach(function (b) {
+    if (b.setting !== st.id) return;
+    out.push({
+      id: b.id,
+      setting: b.setting,
+      parametric: false,
+      value: b.reported_bound,
+      value_rounded_down: b.reported_bound,
+      display: shortBound(b.reported_as),
+      full_value: b.reported_as,
+      evidence: b.evidence,
+      name: b.name,
+      equation: null,
+      idea: b.idea || null,
+      authors: b.authors,
+      year: b.year,
+      date: b.date || String(b.year),
+      url: b.url,
+      paper_url: b.paper_url || null,
+      code_url: b.code_url || null,
+      title: b.title,
+      venue: b.venue,
+      method: b.method,
+      artifacts: b.artifacts || null,
+      assumptions: b.assumptions || null,
+      ai_assistance: b.ai_assistance || null,
+      verification: b.verification || null,
+      disputed: b.disputed || null,
+      notes: b.notes || ""
+    });
+  });
+  return out;
+}
+function bestBoundByEvidence(st, level) {
+  var list = allLowerBounds(st).filter(function (b) { return !b.disputed && b.evidence === level; });
+  list.sort(function (a, b) { return b.value - a.value; });
+  return list[0] || null;
+}
+function bestVerifiedBound(st) {
+  var list = allLowerBounds(st).filter(function (b) { return !b.disputed && VERIFIED_BOUND_LEVELS[b.evidence]; });
+  list.sort(function (a, b) { return b.value - a.value; });
+  return list[0] || null;
+}
+function bestClaimedBound(st) {
+  return bestBoundByEvidence(st, "Claimed");
 }
 function niceTicks(lo, hi, n) {
   var span = hi - lo, step = Math.pow(10, Math.floor(Math.log10(span / n)));
@@ -325,67 +410,330 @@ function secondControllerPlot(box, e, sigma, opts) {
   });
 }
 
-/* ---------- home: the gap, the headline numbers and the record controller ---------- */
-function renderHero() {
-  var st = setting(D.benchmark), rec = recordOf(st), lb = st.lower_bounds, lin = entry(st, "affine-optimal");
-  var bestRep = bestClaim(D.benchmark);
+/* ---------- home: 1968 to today convergence plot of upper and lower bounds on J*(0.2, 5) ---------- */
+function boundYearX(b) {
+  return /^\d{4}-\d{2}-\d{2}$/.test(b.date) ? dateToYear(b.date) : (+b.year) + 0.15;
+}
+function renderProgress() {
+  var box = clear("progress-plot");
+  var st = setting(D.benchmark), rec = recordOf(st), lin = entry(st, "affine-optimal");
+  var bestB = bestVerifiedBound(st), bestClB = bestClaimedBound(st);
 
-  var box = clear("gap");
-  var W = fitWidth(box, 540), H = 110, m = { l: 12, r: 12 };
-  var X = function (v) { return m.l + v * (W - m.l - m.r); };
-  var svg = s("svg", { class: "chart", viewBox: "0 0 " + W + " " + H, role: "img",
-    "aria-label": "Number line from 0 to 1. The optimal benchmark cost lies between the proven lower bound " + fmtBound(lb.best_value) + " and the best verified cost " + fmtCost(rec.result.cost) + ". The best linear controller costs " + lin.result.cost.toFixed(2) + "." });
-  var yb = 78, ink = cssVar("--ink"), ink2 = cssVar("--ink-2");
-  svg.append(s("rect", { x: X(lb.best_value), y: yb - 12, width: X(rec.result.cost) - X(lb.best_value), height: 24, fill: cssVar("--wash") }));
-  var ax = s("g", { class: "axis" });
-  ax.append(s("line", { x1: X(0), x2: X(1), y1: yb, y2: yb }));
-  [0, 0.25, 0.5, 0.75, 1].forEach(function (t) {
-    ax.append(s("line", { x1: X(t), x2: X(t), y1: yb, y2: yb + 5 }));
-    ax.append(s("text", { x: X(t), y: yb + 22, "text-anchor": t === 0 ? "start" : t === 1 ? "end" : "middle", text: t.toFixed(2) }));
+  /* Upper-bound milestone frontier from all verified entries + non-disputed published claims. */
+  var ubRaw = [];
+  st.entries.forEach(function (e) {
+    ubRaw.push({ x: e.verified_on ? (+e.date.slice(0, 4)) + 0.05 : dateToYear(e.date), y: e.result.cost,
+      label: shortAuthors(e.authors || []), date: shownDate(e), val: shortCost(e.result.cost), kind: "verified" });
   });
+  D.literature.filter(function (r) { return r.setting === D.benchmark && !r.verified_by && !r.disputed; }).forEach(function (r) {
+    ubRaw.push({ x: r.year + 0.05, y: r.reported_cost, label: shortAuthors(r.authors), date: String(r.year),
+      val: shortPrinted(fmtReported(r)), kind: "claimed" });
+  });
+  ubRaw.sort(function (a, b) { return (a.x - b.x) || (b.y - a.y); });
+  var ubFront = [], bestU = Infinity;
+  ubRaw.forEach(function (p) {
+    if (p.y < bestU - 1e-12) { bestU = p.y; ubFront.push(p); }
+  });
+  var recX = dateToYear(rec.date);
+  if (!ubFront.length || ubFront[ubFront.length - 1].x < recX) {
+    ubFront.push({ x: recX, y: rec.result.cost, label: shortAuthors(rec.authors || []), date: rec.date,
+      val: shortCost(rec.result.cost), kind: "verified" });
+  }
+
+  /* Proven lower-bound frontier (Peer-reviewed, Lean-verified, Numerically verified). */
+  var lbRaw = allLowerBounds(st).filter(function (b) { return !b.disputed && VERIFIED_BOUND_LEVELS[b.evidence]; })
+    .map(function (b) {
+      return { x: boundYearX(b), y: b.value_rounded_down, label: b.parametric ? b.name.split(",")[0] : shortAuthors(b.authors),
+        date: b.date, val: b.display, evidence: b.evidence };
+    }).sort(function (a, b) { return (a.x - b.x) || (a.y - b.y); });
+  var lbFront = [], bestL = -Infinity;
+  lbRaw.forEach(function (p) {
+    if (p.y > bestL + 1e-12) { bestL = p.y; lbFront.push(p); }
+  });
+
+  var x0 = 1966, xEnd = Math.max(ubFront[ubFront.length - 1].x, lbFront[lbFront.length - 1].x, bestClB ? boundYearX(bestClB) : 2026);
+  var x1 = Math.ceil(xEnd) + 2;
+
+  var W = fitWidth(box, 1060), H = Math.round(290 * Math.max(0.86, Math.min(1, W / 800)));
+  var m = { t: 26, r: 52, b: 30, l: 48 }, iw = W - m.l - m.r, ih = H - m.t - m.b;
+  var X = function (x) { return m.l + (x - x0) / (x1 - x0) * iw; };
+  var Y = function (y) { return m.t + ih - y * ih; };
+  var ink = cssVar("--ink");
+
+  var plot = h("div", { class: "plot" });
+  box.append(plot);
+  var svg = s("svg", { class: "chart", viewBox: "0 0 " + W + " " + H, role: "img",
+    "aria-label": "Upper and lower bounds on J*(0.2, 5) from 1968 to today. Upper bounds fall from 0.96 to " + shortCost(rec.result.cost) + "; proven lower bounds rise from 0.02089 to " + (bestB ? bestB.display : fmtBound(st.lower_bounds.best_value)) + "." });
+
+  /* Arrowhead marker for axes */
+  var mkId = "arr-" + Math.random().toString(36).slice(2);
+  svg.append(s("defs", null,
+    s("marker", { id: mkId, viewBox: "0 0 10 10", refX: 8, refY: 5, markerWidth: 6.5, markerHeight: 6.5, orient: "auto" },
+      s("path", { d: "M 0 1.5 L 9 5 L 0 8.5 z", fill: ink }))));
+
+  /* Light horizontal gridlines (skip 0.0 on the axis and 1.0 near best linear 0.96) */
+  var grid = s("g", { class: "grid" });
+  [0.2, 0.4, 0.6, 0.8].forEach(function (t) {
+    var gl = s("line", { x1: m.l, x2: m.l + iw, y1: Y(t), y2: Y(t) });
+    gl.style.opacity = "0.55";
+    grid.append(gl);
+  });
+  svg.append(grid);
+
+  /* Best linear reference line */
+  var linY = lin ? lin.result.cost : 0.96;
+  svg.append(s("line", { class: "refline", x1: m.l, x2: m.l + iw, y1: Y(linY), y2: Y(linY) }));
+  svg.append(s("text", { class: "lbl", x: X(1969.5), y: Y(linY) - 6, "text-anchor": "start", text: "best linear " + linY.toFixed(2) }));
+
+  /* Helper to sample a step frontier at any year t */
+  function stepAt(pts, t) {
+    var cur = null;
+    for (var i = 0; i < pts.length; i++) {
+      if (pts[i].x <= t) cur = pts[i]; else break;
+    }
+    return cur;
+  }
+  function stepPath(pts, endX) {
+    var d = "";
+    pts.forEach(function (p, i) {
+      if (i === 0) d += "M" + X(p.x).toFixed(1) + "," + Y(p.y).toFixed(1);
+      else d += "L" + X(p.x).toFixed(1) + "," + Y(pts[i - 1].y).toFixed(1) + "L" + X(p.x).toFixed(1) + "," + Y(p.y).toFixed(1);
+    });
+    if (pts.length) d += "L" + X(endX).toFixed(1) + "," + Y(pts[pts.length - 1].y).toFixed(1);
+    return d;
+  }
+
+  /* Shaded feasible region between upper frontier and proven lower frontier */
+  if (ubFront.length && lbFront.length) {
+    var xStart = Math.max(ubFront[0].x, lbFront[0].x);
+    var topVerts = [], botVerts = [];
+    var xs = {};
+    ubFront.forEach(function (p) { if (p.x >= xStart) xs[p.x] = 1; });
+    lbFront.forEach(function (p) { if (p.x >= xStart) xs[p.x] = 1; });
+    xs[xStart] = 1; xs[xEnd] = 1;
+    var sortedX = Object.keys(xs).map(Number).sort(function (a, b) { return a - b; });
+    sortedX.forEach(function (tx, i) {
+      var uPrev = i > 0 ? stepAt(ubFront, sortedX[i - 1]) : null;
+      var lPrev = i > 0 ? stepAt(lbFront, sortedX[i - 1]) : null;
+      var uCur = stepAt(ubFront, tx), lCur = stepAt(lbFront, tx);
+      if (uPrev && uCur && uPrev.y !== uCur.y) topVerts.push([tx, uPrev.y]);
+      if (uCur) topVerts.push([tx, uCur.y]);
+      if (lPrev && lCur && lPrev.y !== lCur.y) botVerts.push([tx, lPrev.y]);
+      if (lCur) botVerts.push([tx, lCur.y]);
+    });
+    var polyPts = topVerts.concat(botVerts.slice().reverse()).map(function (p) {
+      return X(p[0]).toFixed(1) + "," + Y(p[1]).toFixed(1);
+    }).join(" ");
+    svg.append(s("polygon", { points: polyPts, fill: cssVar("--wash") }));
+  }
+
+  /* Axes with arrows and crisp ticks */
+  var ax = s("g", { class: "axis" });
+  ax.append(s("line", { x1: m.l, x2: m.l + iw + 12, y1: m.t + ih, y2: m.t + ih, "marker-end": "url(#" + mkId + ")" }));
+  ax.append(s("line", { x1: m.l, x2: m.l, y1: m.t + ih, y2: m.t - 12, "marker-end": "url(#" + mkId + ")" }));
+  yearTicks(1970, Math.floor(x1) - 1, 10).forEach(function (yr) {
+    ax.append(s("line", { x1: X(yr), x2: X(yr), y1: m.t + ih, y2: m.t + ih + 4 }));
+    ax.append(s("text", { x: X(yr), y: m.t + ih + 19, "text-anchor": "middle", text: String(yr) }));
+  });
+  [0, 0.2, 0.4, 0.6, 0.8, 1.0].forEach(function (t) {
+    ax.append(s("line", { x1: m.l - 4, x2: m.l, y1: Y(t), y2: Y(t) }));
+    ax.append(s("text", { x: m.l - 9, y: Y(t) + 4.5, "text-anchor": "end", text: t.toFixed(1) }));
+  });
+  var yLbl = s("text", { x: m.l, y: m.t - 16, "text-anchor": "middle", text: "J" });
+  yLbl.style.fontStyle = "italic";
+  ax.append(yLbl);
+  ax.append(s("text", { x: m.l + iw + 18, y: m.t + ih + 4, "text-anchor": "start", text: "year" }));
   svg.append(ax);
-  function mark(v, color, label, row, anchor) {
-    var ty = row === 0 ? 14 : 36;
-    svg.append(s("line", { x1: X(v), x2: X(v), y1: ty + 5, y2: yb, stroke: ink2, "stroke-width": 1, "shape-rendering": "crispEdges" }));
-    svg.append(s("circle", { cx: X(v), cy: yb, r: 5, fill: color, class: "dot" }));
-    svg.append(s("text", { class: "lbl", x: X(v) + (anchor === "end" ? 4 : -4), y: ty, "text-anchor": anchor, text: label }));
-  }
-  mark(lb.best_value, ink, "proven lower bound " + fmtBound(lb.best_value), 0, "start");
-  mark(rec.result.cost, cssVar("--s2"), "best verified cost " + shortCost(rec.result.cost), 1, "start");
-  mark(lin.result.cost, ink2, "best linear " + lin.result.cost.toFixed(2), 0, "end");
-  box.append(svg);
-  clear("gapcap").append(mt("Its width, $" + (rec.result.cost - lb.best_value).toFixed(4) + "$, measures how far the problem is from solved. The best verified cost is $" +
-    (rec.result.cost / lb.best_value).toFixed(2) + "$ times the strongest proven bound tracked here."));
 
-  var claims = clear("claims");
-  function claim(color, strong) {
-    var key = h("span", { class: "key" }); key.style.background = color;
-    var body = h("span", null, h("strong", { text: strong }), " ");
-    for (var i = 2; i < arguments.length; i++) add(body, arguments[i]);
-    claims.append(h("li", null, key, body));
-  }
-  claim(cssVar("--s2"), shortCost(rec.result.cost),
-    rich(["is the best verified cost, from the ", { href: "leaderboard.html#" + D.benchmark + "/" + rec.id, text: rec.short_name || "record entry" }, " (" + rec.date.slice(0, 4)]),
-    rec.ai_assistance ? [", ", h("span", { class: "ai-note", title: "AI-assisted: " + plain(rec.ai_assistance), text: "AI-assisted" })] : null, "), ",
-    h("span", { class: "sub" }, tex(errTex(rec.result.error_estimate)), "."));
-  /* a claim is shown here only while it beats the verified record; otherwise the table below lists it */
-  if (bestRep && bestRep.reported_cost < rec.result.cost) claim(cssVar("--s1"), fmtReported(bestRep),
-    rich(["is the best claimed cost, by ", { href: "leaderboard.html", text: andJoin(bestRep.authors) + " (" + bestRep.year + ")" }, ". It has not been verified here yet."]));
-  var eq = lb.bounds[lb.best].equation, bname = lb.bounds[lb.best].label.split(",")[0];
-  claim(ink, fmtBound(lb.best_value),
-    rich(["is the strongest proven lower bound tracked here, the ", { href: "problem.html#eq-" + eq, text: bname + " bound (" + eq + ")" }, "."]));
+  /* Upper bound step line */
+  var colU = cssVar("--s2"), colPeer = cssVar("--good"), colLean = cssVar("--lean"), colClaim = cssVar("--s1");
+  var uPath = s("path", { d: stepPath(ubFront, xEnd), class: "series" });
+  uPath.style.stroke = colU;
+  svg.append(uPath);
 
-  controllerPlot(clear("hero-plot"), rec, st.sigma, { height: 370 });
-  var hc = clear("hero-cap");
-  var lv = (rec.steps.steps || []).filter(function (x) { return x.level > 1e-6; }).slice(0, 2).map(function (x) { return "\\pm" + x.level.toFixed(2); });
-  hc.append(h("b", { text: "The record controller at the benchmark." }), mt(" Each step sends a band of initial states to one level" +
-    (lv.length ? " ($0, " + lv.join(", ") + ", \\dots$)" : "") +
-    ", spaced widely enough to be told apart through unit noise; the slight slope within a step trades a little separation for less control effort. Thin line: $x_1 = x_0$, no control."));
+  /* Lower bound step line, colored by evidence segment (peer-reviewed green, lean-verified violet) */
+  for (var i = 0; i < lbFront.length; i++) {
+    var p = lbFront[i], nextX = i + 1 < lbFront.length ? lbFront[i + 1].x : xEnd;
+    var segCol = p.evidence === "Lean-verified" ? colLean : (p.evidence === "Numerically verified" ? colU : colPeer);
+    if (i > 0) {
+      var vSeg = s("path", { d: "M" + X(p.x).toFixed(1) + "," + Y(lbFront[i - 1].y).toFixed(1) + "L" + X(p.x).toFixed(1) + "," + Y(p.y).toFixed(1), class: "series" });
+      vSeg.style.stroke = segCol;
+      svg.append(vSeg);
+    }
+    var hSeg = s("path", { d: "M" + X(p.x).toFixed(1) + "," + Y(p.y).toFixed(1) + "L" + X(nextX).toFixed(1) + "," + Y(p.y).toFixed(1), class: "series" });
+    hSeg.style.stroke = segCol;
+    svg.append(hSeg);
+  }
+
+  /* Sparse milestone dots */
+  var ubDots = ubFront.filter(function (p, idx) {
+    if (idx === 0 || idx === ubFront.length - 1) return true;
+    return Math.abs(ubFront[idx - 1].y - p.y) >= 0.015;
+  });
+  ubDots.forEach(function (p) {
+    svg.append(s("circle", { class: "dot", cx: X(p.x), cy: Y(p.y), r: 3.8, fill: colU }));
+  });
+  lbFront.forEach(function (p) {
+    var c = p.evidence === "Lean-verified" ? colLean : (p.evidence === "Numerically verified" ? colU : colPeer);
+    svg.append(s("circle", { class: "dot", cx: X(p.x), cy: Y(p.y), r: 3.8, fill: c }));
+  });
+  var hasClaim = bestClB && (!bestB || bestClB.value > bestB.value_rounded_down);
+  if (hasClaim) {
+    var cx = X(boundYearX(bestClB)), cy = Y(bestClB.value);
+    var cTick = s("line", { x1: cx - 7, x2: cx + 7, y1: cy, y2: cy, stroke: colClaim, "stroke-width": 2, "stroke-dasharray": "4 2" });
+    svg.append(cTick);
+    svg.append(s("circle", { class: "dot", cx: cx, cy: cy, r: 3.8, fill: colClaim }));
+  }
+
+  /* Single clean callout at the 2026 convergence */
+  if (W >= 520) {
+    svg.append(s("text", { class: "lbl", x: X(xEnd) - 8, y: Y(0.1669) - 11, "text-anchor": "end", text: "Dec 2026: 0.1654 to 0.1669" }));
+  }
+
+  /* In-figure line legend in the open upper-right space */
+  var legItems = [
+    { color: colU, dashed: false, label: "Upper bound (controllers)" },
+    { color: colPeer, dashed: false, label: "Peer-reviewed lower bound" }
+  ];
+  if (lbFront.some(function (p) { return p.evidence === "Lean-verified"; })) {
+    legItems.push({ color: colLean, dashed: false, label: "Lean-verified lower bound" });
+  }
+  if (hasClaim) {
+    legItems.push({ color: colClaim, dashed: true, label: "Claimed lower bound" });
+  }
+  var rowH = 19, padX = 11, padY = 9, sw = 24;
+  var legW = W < 520 ? 196 : 216, legH = padY * 2 + legItems.length * rowH - 4;
+  var legX = m.l + iw - legW - 10, legY = Y(0.86);
+  var legG = s("g", { class: "inlegend" });
+  legG.append(s("rect", { x: legX, y: legY, width: legW, height: legH, rx: 3, fill: cssVar("--page"), stroke: cssVar("--rule"), "stroke-width": 1 }));
+  legItems.forEach(function (it, idx) {
+    var ry = legY + padY + idx * rowH + 6;
+    var ln = s("line", { x1: legX + padX, x2: legX + padX + sw, y1: ry, y2: ry, stroke: it.color, "stroke-width": 2.2, "stroke-linecap": "round" });
+    if (it.dashed) ln.setAttribute("stroke-dasharray", "5 3");
+    legG.append(ln);
+    var tx = s("text", { x: legX + padX + sw + 9, y: ry + 4, "text-anchor": "start", text: it.label });
+    tx.style.fontSize = W < 520 ? "11.5px" : "12.5px";
+    legG.append(tx);
+  });
+  svg.append(legG);
+
+  /* Interactive crosshair scrubbing across 1968 to today */
+  var tip = h("div", { class: "tip", role: "status" });
+  plot.append(svg, tip);
+  var xh = s("line", { class: "xhair", y1: m.t, y2: m.t + ih, x1: -10, x2: -10, visibility: "hidden" });
+  var hiDots = s("g");
+  svg.append(xh, hiDots);
+  var hit = s("rect", { class: "hit", x: m.l, y: m.t, width: iw, height: ih, tabindex: 0,
+    "aria-label": "Bounds on J*(0.2, 5) by year. Use left and right arrow keys to read values." });
+  svg.append(hit);
+
+  var cur = xEnd;
+  function show(xv) {
+    cur = Math.max(1968, Math.min(xEnd, xv));
+    var u = stepAt(ubFront, cur), l = stepAt(lbFront, cur);
+    xh.setAttribute("x1", X(cur)); xh.setAttribute("x2", X(cur)); xh.setAttribute("visibility", "visible");
+    while (hiDots.firstChild) hiDots.removeChild(hiDots.firstChild);
+    tip.textContent = "";
+    var yrLabel = cur >= 2026.9 ? "Dec 2026" : String(Math.floor(cur));
+    tip.append(h("div", { class: "l", text: yrLabel }));
+    if (u) {
+      hiDots.append(s("circle", { class: "dot", cx: X(cur), cy: Y(u.y), r: 4.5, fill: colU }));
+      var ru = h("div", { class: "row" }); var ku = h("i"); ku.style.background = colU;
+      ru.append(ku, h("span", { class: "v", text: u.val }), h("span", { class: "l", text: "upper (" + u.label + ", " + u.date + ")" }));
+      tip.append(ru);
+    }
+    if (l) {
+      var lc = l.evidence === "Lean-verified" ? colLean : (l.evidence === "Numerically verified" ? colU : colPeer);
+      hiDots.append(s("circle", { class: "dot", cx: X(cur), cy: Y(l.y), r: 4.5, fill: lc }));
+      var rl = h("div", { class: "row" }); var kl = h("i"); kl.style.background = lc;
+      rl.append(kl, h("span", { class: "v", text: l.val }), h("span", { class: "l", text: l.evidence.toLowerCase() + " (" + l.label + ", " + l.date + ")" }));
+      tip.append(rl);
+    }
+    if (hasClaim && cur >= boundYearX(bestClB) - 0.15) {
+      var rc = h("div", { class: "row" }); var kc = h("i"); kc.style.background = colClaim;
+      rc.append(kc, h("span", { class: "v", text: bestClB.display }), h("span", { class: "l", text: "claimed (" + shortAuthors(bestClB.authors) + ", " + bestClB.date + ")" }));
+      tip.append(rc);
+    }
+    if (u && l && l.y > 0) {
+      tip.append(h("div", { class: "l", text: "Proven gap: " + (u.y - l.y).toFixed(4) + " (" + (u.y / l.y).toFixed(2) + "×)" }));
+    }
+    var bw = plot.getBoundingClientRect().width, sc = bw / W, px = X(cur) * sc, tw = tip.offsetWidth;
+    tip.style.left = (px + 14 + tw > bw ? Math.max(0, px - 14 - tw) : px + 14) + "px";
+    tip.style.top = (m.t * sc + 6) + "px";
+    tip.classList.add("on");
+  }
+  function hide() { xh.setAttribute("visibility", "hidden"); tip.classList.remove("on"); while (hiDots.firstChild) hiDots.removeChild(hiDots.firstChild); }
+  hit.addEventListener("pointermove", function (ev) {
+    var r = svg.getBoundingClientRect();
+    show(x0 + ((ev.clientX - r.left) * W / r.width - m.l) / iw * (x1 - x0));
+  });
+  hit.addEventListener("pointerleave", hide);
+  hit.addEventListener("blur", hide);
+  hit.addEventListener("focus", function () { show(cur); });
+  hit.addEventListener("keydown", function (ev) {
+    if (ev.key === "ArrowRight") { show(cur + 1); ev.preventDefault(); }
+    if (ev.key === "ArrowLeft") { show(cur - 1); ev.preventDefault(); }
+  });
+
+  var cap = clear("progress-cap");
+  cap.append(rich([
+    "Shaded region: proven interval containing $J^\\star(0.2, 5)$ between the best controller cost and strongest proven lower bound. ",
+    "Hover or use arrow keys to read values by year (see ", { href: "problem.html", text: "Problem" }, " and ", { href: "verification.html", text: "Verification" }, ")."
+  ]));
+}
+
+/* home: recent updates (data/news.json) */
+function renderNews(n) {
+  var sec = document.getElementById("news"), ul = document.getElementById("news-list");
+  if (!sec || !ul) return;
+  var items = (D.news || []).slice(0, n || 4);
+  if (!items.length) { sec.hidden = true; return; }
+  sec.hidden = false;
+  ul.textContent = "";
+  items.forEach(function (it) {
+    var body = h("div", null, mt(it.text));
+    if (it.link) {
+      body.append(" ", h("a", { class: "morelink", href: it.link, text: (it.link_text || "Details") + " →" }));
+    }
+    ul.append(h("li", null, h("span", { class: "date", text: it.date }), body));
+  });
+}
+
+/* home: top lower bounds at the benchmark, ranked exactly as on the leaderboard page */
+function ineqValueCell(prefixTex, text, suffixTex, title) {
+  var i = text.indexOf(".");
+  return h("td", { class: "val", title: title || null },
+    prefixTex ? h("span", { class: "ineq pre" }, tex(prefixTex)) : null,
+    h("span", { class: "cost" }, h("span", { class: "ip", text: i < 0 ? text : text.slice(0, i) }), i < 0 ? null : h("span", { text: text.slice(i) })),
+    suffixTex ? h("span", { class: "ineq post" }, tex(suffixTex)) : null);
+}
+function renderTopBounds(n) {
+  var tb = document.getElementById("top-bound-rows");
+  if (!tb) return;
+  tb.textContent = "";
+  var st = setting(D.benchmark);
+  var suffix = "\\le J^\\star(" + st.k + ",\\," + st.sigma + ")";
+  var active = allLowerBounds(st).filter(function (b) { return !b.disputed; });
+  rankedBounds(active).slice(0, n).forEach(function (b) {
+    var valTip = b.parametric ? "Rounded down from " + b.full_value : "As reported: " + b.full_value;
+    var nameCell = b.parametric
+      ? h("td", { class: "ctrl", title: plain(b.name) }, b.name + " ", h("a", { href: "problem.html#eq-" + b.equation, text: "(" + b.equation + ")" }))
+      : h("td", { class: "ctrl", title: plain(b.name), math: shortLabel(b.name) });
+    tb.append(h("tr", null,
+      h("td", { class: "num", text: String(b.rank) }),
+      ineqValueCell(null, b.display, suffix, valTip),
+      h("td", { class: "evid" }, evidenceTag(b.evidence, null, true)),
+      nameCell,
+      h("td", null, shortAuthors(b.authors), aiTag(b.ai_assistance)),
+      h("td", { class: "nowrap", text: b.date })));
+  });
+  alignValues(tb);
 }
 
 /* home: the top of the benchmark leaderboard, ranked exactly as on the leaderboard page, without details */
 function renderTop(n) {
   var st = setting(D.benchmark), tb = clear("top-rows");
+  var prefix = "J^\\star(" + st.k + ",\\," + st.sigma + ") \\le";
   var claims = D.literature.filter(function (r) { return r.setting === st.id && !r.verified_by && !r.disputed; });
   var all = ranked(st.entries.map(function (e) { return { cost: e.result.cost, e: e }; })
     .concat(claims.map(function (p) { return { cost: p.reported_cost, p: p }; })), st);
@@ -393,8 +741,8 @@ function renderTop(n) {
     var e = x.e, p = x.p;
     tb.append(h("tr", null,
       h("td", { class: "num", text: String(x.rank) }),
-      e ? valueCell(shortCost(e.result.cost), "J(f) = " + fmtCost(e.result.cost) + " ± " + errPlain(e.result.error_estimate))
-        : valueCell(shortPrinted(fmtReported(p)), "As printed: " + fmtReported(p)),
+      e ? ineqValueCell(prefix, shortCost(e.result.cost), null, "J(f) = " + fmtCost(e.result.cost) + " ± " + errPlain(e.result.error_estimate))
+        : ineqValueCell(prefix, shortPrinted(fmtReported(p)), null, "As printed: " + fmtReported(p)),
       h("td", { class: "evid" }, evidenceTag(e ? "Numerically verified" : "Claimed"),
         e && e.id === st.record_id ? [" ", tagLabel("record", "record", "Record: the first verified entry to reach this cost, under the record rule on the Verification page")] : null),
       h("td", { class: "ctrl", title: plain(e ? e.name : p.method), math: e ? entryLabel(e) : shortLabel(p.method) }),
@@ -408,21 +756,40 @@ function renderTop(n) {
    The address keeps the setting: leaderboard.html#k0.50_s5. ---------- */
 var current = null;
 var pendingOpenEntry = null;
+var boardView = "all";
 /* A paper's cost exactly as printed, without digits the paper did not give. */
 function fmtReported(r) { return r.reported_as || String(r.reported_cost); }
 function parseBoardHash() {
   var raw = decodeURIComponent(location.hash.slice(1));
-  if (!raw) return { settingId: null, entryId: null };
+  if (!raw) return { settingId: null, entryId: null, view: null };
+  if (raw === "lower-bounds") return { settingId: null, entryId: null, view: "bounds" };
+  if (raw === "controllers") return { settingId: null, entryId: null, view: "controllers" };
   var parts = raw.split("/");
   var sid = parts[0] && setting(parts[0]) ? parts[0] : null;
   var eid = sid && parts[1] ? parts.slice(1).join("/") : null;
-  return { settingId: sid, entryId: eid };
+  return { settingId: sid, entryId: eid, view: null };
+}
+function applyBoardView() {
+  var cSec = document.getElementById("controllers-sec"), bSec = document.getElementById("bounds-sec");
+  if (cSec) cSec.hidden = (boardView === "bounds");
+  if (bSec) bSec.hidden = (boardView === "controllers");
+  var map = { all: "view-all", controllers: "view-controllers", bounds: "view-bounds" };
+  Object.keys(map).forEach(function (k) {
+    var btn = document.getElementById(map[k]);
+    if (btn) btn.setAttribute("aria-pressed", String(boardView === k));
+  });
 }
 function openEntryRow(eid) {
   if (!eid) return;
-  var rows = document.querySelectorAll("#board-rows > tr[data-entry-id]");
+  var isBound = eid.indexOf("bound/") === 0;
+  if (isBound && boardView === "controllers") { boardView = "all"; applyBoardView(); }
+  if (!isBound && boardView === "bounds") { boardView = "all"; applyBoardView(); }
+  var selector = isBound ? "#bound-rows > tr[data-bound-id]" : "#board-rows > tr[data-entry-id]";
+  var attr = isBound ? "data-bound-id" : "data-entry-id";
+  var targetId = isBound ? eid.slice(6) : eid;
+  var rows = document.querySelectorAll(selector);
   for (var i = 0; i < rows.length; i++) {
-    if (rows[i].getAttribute("data-entry-id") === eid) {
+    if (rows[i].getAttribute(attr) === targetId) {
       var btn = rows[i].querySelector("button.rowtoggle");
       if (btn && btn.getAttribute("aria-expanded") !== "true") btn.click();
       rows[i].scrollIntoView({ behavior: "smooth", block: "nearest" });
@@ -434,16 +801,30 @@ function initLeaderboard() {
   var parsed = parseBoardHash();
   current = parsed.settingId || D.benchmark;
   pendingOpenEntry = parsed.entryId;
+  boardView = parsed.view || "all";
   var sel = clear("setting");
   D.settings.forEach(function (st) {
     sel.append(h("option", { value: st.id, text: (st.id === D.benchmark ? "Benchmark, " : "") + "k = " + st.k + ", σ = " + st.sigma }));
   });
   sel.value = current;
   sel.addEventListener("change", function () { selectSetting(sel.value); });
-  ["show-claimed", "show-verified", "show-disputed"].forEach(function (id) { document.getElementById(id).addEventListener("change", renderBoard); });
+  [["view-all", "all"], ["view-controllers", "controllers"], ["view-bounds", "bounds"]].forEach(function (pair) {
+    var btn = document.getElementById(pair[0]);
+    if (btn) btn.addEventListener("click", function () { boardView = pair[1]; applyBoardView(); });
+  });
+  ["show-claimed", "show-verified", "show-disputed",
+   "show-bound-peer", "show-bound-lean", "show-bound-numerical", "show-bound-claimed", "show-bound-disputed"].forEach(function (id) {
+    var el = document.getElementById(id);
+    if (el) el.addEventListener("change", renderBoard);
+  });
   renderBoard();
   window.addEventListener("hashchange", function () {
     var next = parseBoardHash();
+    if (next.view) {
+      boardView = next.view;
+      applyBoardView();
+      return;
+    }
     if (next.settingId) {
       pendingOpenEntry = next.entryId;
       if (next.settingId !== current) { sel.value = next.settingId; selectSetting(next.settingId, next.entryId); }
@@ -451,9 +832,12 @@ function initLeaderboard() {
     }
   });
 }
+function encodeEntryPath(entryId) {
+  return String(entryId).split("/").map(encodeURIComponent).join("/");
+}
 function selectSetting(id, entryId) {
   current = id;
-  try { history.replaceState(null, "", "#" + id + (entryId ? "/" + encodeURIComponent(entryId) : "")); } catch (e) { /* some browsers refuse this for files opened from disk */ }
+  try { history.replaceState(null, "", "#" + id + (entryId ? "/" + encodeEntryPath(entryId) : "")); } catch (e) { /* some browsers refuse this for files opened from disk */ }
   renderBoard();
 }
 /* "A, B" stays as it is; three or more authors become "A et al." (the full list is in Details). */
@@ -465,11 +849,19 @@ function shortAuthors(list) {
    a claimed cost or of a lower bound. Its tooltip says what the level means. */
 var EVIDENCE = {
   "Numerically verified": { cls: "numerical", tip: "Numerically verified: recomputed here from this controller file" },
+  "Lean-verified": { cls: "lean", tip: "Lean-verified: proved end-to-end in Lean (standard axioms only) with public proof files" },
   "Claimed": { cls: "claimed", tip: "Claimed: printed in this paper, not checked here" },
   "Peer-reviewed": { cls: "peer", tip: "Peer-reviewed: the proof is published; the value is computed here and rounded down" }
 };
-function evidenceTag(level, href) {
-  var ev = EVIDENCE[level] || { cls: "", tip: level };
+var BOUND_EVIDENCE = {
+  "Peer-reviewed": { cls: "peer", tip: "Peer-reviewed: proved in a peer-reviewed paper" },
+  "Lean-verified": { cls: "lean", tip: "Lean-verified: proved end-to-end in Lean (standard axioms only) with public proof files" },
+  "Numerically verified": { cls: "numerical", tip: "Numerically verified: computer-assisted bound independently replayed here" },
+  "Claimed": { cls: "claimed", tip: "Claimed: stated in a preprint or manuscript, not yet peer-reviewed or independently verified here" }
+};
+function evidenceTag(level, href, isBound) {
+  var map = isBound ? BOUND_EVIDENCE : EVIDENCE;
+  var ev = map[level] || EVIDENCE[level] || { cls: "", tip: level };
   return h(href ? "a" : "span", { class: "ev " + ev.cls, href: href || null, rel: href ? "noopener" : null, title: ev.tip, text: level });
 }
 function tagLabel(text, cls, title, href) {
@@ -565,14 +957,15 @@ function entryLabel(e) {
 function shownDate(e) { return e.verified_on ? e.date.slice(0, 4) : e.date; }
 function entryPermalink(stId, entryId) {
   var base = (D.site.site_url || "").replace(/\/$/, "");
-  if (base) return base + "/leaderboard.html#" + stId + "/" + encodeURIComponent(entryId);
-  return location.href.split("#")[0] + "#" + stId + "/" + encodeURIComponent(entryId);
+  var path = encodeEntryPath(entryId);
+  if (base) return base + "/leaderboard.html#" + stId + "/" + path;
+  return location.href.split("#")[0] + "#" + stId + "/" + path;
 }
 function copyLinkButton(stId, entryId) {
   var btn = h("button", { class: "btn", type: "button", text: "Copy link" });
   btn.addEventListener("click", function () {
     var url = entryPermalink(stId, entryId);
-    try { history.replaceState(null, "", "#" + stId + "/" + encodeURIComponent(entryId)); } catch (e) { /* ignore */ }
+    try { history.replaceState(null, "", "#" + stId + "/" + encodeEntryPath(entryId)); } catch (e) { /* ignore */ }
     copyText(url, btn, "Copy link");
   });
   return btn;
@@ -685,13 +1078,86 @@ function ranked(rows, st) {
   });
   return out;
 }
-/* A few plain words on what each lower bound rests on, after its name (keys as in data/bounds.json). */
-var BOUND_IDEA = {
-  grover_sahai: "information-theoretic",
-  grover_park_sahai: "sphere packing",
-  genie_two_point: "second controller told $|x_0|$",
-  grover_wagner_sahai: "information embedding"
-};
+/* Rank non-disputed lower bounds highest first; equal values share a rank ("=1"), earlier date first. */
+function rankedBounds(list) {
+  var groups = [];
+  list.slice().sort(function (a, b) {
+    return (b.value - a.value) || ((a.date || "") < (b.date || "") ? -1 : (a.date || "") > (b.date || "") ? 1 : 0);
+  }).forEach(function (x) {
+    var g = groups.filter(function (g) { return g[0].value === x.value; })[0];
+    if (g) g.push(x); else groups.push([x]);
+  });
+  var out = [];
+  groups.forEach(function (g) {
+    var label = (g.length > 1 ? "=" : "") + (out.length + 1);
+    g.forEach(function (x) { x.rank = label; out.push(x); });
+  });
+  return out;
+}
+function boundRow(b, st) {
+  var evHref = (b.verification && b.verification.note && safeHref(b.verification.note)) ||
+    ((b.evidence === "Lean-verified" || b.evidence === "Numerically verified") && b.code_url && safeHref(b.code_url)) ||
+    safeHref(b.url);
+  var valTip = b.parametric ? "Rounded down from " + b.full_value : "As reported: " + b.full_value;
+  var nameCell = b.parametric
+    ? h("td", { class: "ctrl", title: plain(b.name) }, b.name + " ", h("a", { href: "problem.html#eq-" + b.equation, text: "(" + b.equation + ")" }),
+        b.idea ? [" ", h("span", { class: "idea", math: "· " + b.idea })] : null)
+    : h("td", { class: "ctrl", title: plain(b.name) }, mt(shortLabel(b.name)),
+        b.idea ? [" ", h("span", { class: "idea", math: "· " + b.idea })] : null);
+  var row = h("tr", { class: b.disputed ? "claimed disputed" : (VERIFIED_BOUND_LEVELS[b.evidence] ? "verified" : "claimed"), "data-bound-id": b.id },
+    h("td", { class: "num", text: String(b.rank) }),
+    valueCell(b.display, valTip),
+    h("td", { class: "evid" }, evidenceTag(b.evidence, evHref, true),
+      b.disputed ? [" ", tagLabel("disputed", null, "Disputed: there is evidence against this claimed lower bound", safeHref(b.disputed.note))] : null),
+    nameCell,
+    h("td", null, authorLink(b.authors, b.url), aiTag(b.ai_assistance)),
+    h("td", { class: "nowrap", text: b.date }));
+  return withDetails(row, b.name, function () {
+    var statusText = b.disputed ? "Disputed claimed lower bound"
+      : b.parametric ? "Parametric peer-reviewed lower bound for " + st.id
+      : b.evidence === "Lean-verified" ? "Independently Lean-verified lower bound"
+      : b.evidence === "Numerically verified" ? "Independently numerically verified lower bound"
+      : b.evidence === "Peer-reviewed" ? "Peer-reviewed lower bound"
+      : "Claimed lower bound (not yet peer-reviewed or independently verified here)";
+    var bar = h("div", { class: "detailbar" },
+      h("div", { class: "detailbar-left" }, h("span", { text: statusText })),
+      copyLinkButton(st.id, "bound/" + b.id));
+    var kv;
+    if (b.parametric) {
+      kv = h("dl", { class: "kv", style: "grid-column: 1 / -1" },
+        h("dt", { text: "Bound" }), h("dd", null, b.name + " ", h("a", { href: "problem.html#eq-" + b.equation, text: "(equation " + b.equation + ")" })),
+        h("dt", { text: "Value (rounded down)" }), h("dd", { text: b.display + " (computed: " + b.full_value + ")" }),
+        h("dt", { text: "Authors" }), h("dd", { text: b.authors }),
+        h("dt", { text: "Source" }), h("dd", null, linkOrText(b.source_label, b.url)),
+        b.note ? [h("dt", { text: "Notes" }), h("dd", { math: b.note })] : null,
+        h("dt", { text: "Implementation" }), h("dd", null, linkOrText("witsenhausen/bounds.py", "witsenhausen/bounds.py")));
+    } else {
+      var artParts = [];
+      if (b.artifacts) artParts.push(mt(b.artifacts));
+      if (b.code_url) {
+        if (artParts.length) artParts.push(" · ");
+        artParts.push(linkOrText(b.code_url, b.code_url));
+      }
+      kv = h("dl", { class: "kv", style: "grid-column: 1 / -1" },
+        h("dt", { text: "Bound" }), h("dd", { math: b.name }),
+        h("dt", { text: "Bound as reported" }), h("dd", { text: b.full_value }),
+        b.method ? [h("dt", { text: "Method" }), h("dd", { math: b.method })] : null,
+        h("dt", { text: "Authors" }), h("dd", { text: b.authors }),
+        b.ai_assistance ? [h("dt", { text: "AI assistance" }), h("dd", { math: b.ai_assistance })] : null,
+        h("dt", { text: "Paper" }), h("dd", null, linkOrText(b.title, b.paper_url || b.url), ". " + b.venue + "."),
+        artParts.length ? [h("dt", { text: "Proof artifacts" }), h("dd", null, artParts)] : null,
+        b.assumptions ? [h("dt", { text: "Scope & assumptions" }), h("dd", { math: b.assumptions })] : null,
+        b.verification ? [h("dt", { text: "Independent verification" }),
+          h("dd", null, b.verification.summary ? [mt(b.verification.summary), " "] : null,
+            "(" + (b.verification.verified_by ? b.verification.verified_by + ", " : "") + b.verification.verified_on + ")"),
+          b.verification.note ? [h("dt", { text: "Audit note" }), h("dd", null, linkOrText(b.verification.note, b.verification.note))] : null] : null,
+        b.disputed ? [h("dt", { text: "Disputed" }), h("dd", null, mt(b.disputed.reason), " (" + b.disputed.date + ")"),
+          b.disputed.note ? [h("dt", { text: "Note and scripts" }), h("dd", null, linkOrText(b.disputed.note, b.disputed.note))] : null] : null,
+        b.notes ? [h("dt", { text: "Notes" }), h("dd", { math: b.notes })] : null);
+    }
+    return { node: h("div", { class: "detailgrid" }, bar, kv) };
+  });
+}
 function renderBoard() {
   var st = setting(current), rec = recordOf(st), lbs = st.lower_bounds;
   var subLink = document.getElementById("setting-submit");
@@ -702,15 +1168,25 @@ function renderBoard() {
   var paperOf = {};
   papers.forEach(function (r) { if (r.verified_by) paperOf[r.verified_by] = r; });
   var best = bestClaim(st.id);
+  var bestB = bestVerifiedBound(st), bestClB = bestClaimedBound(st);
+  var bestBVal = bestB ? bestB.value_rounded_down : lbs.best_value;
+  var bestBDisp = bestB ? bestB.display : fmtBound(lbs.best_value);
+  var gapTip = rec
+    ? "The best verified cost is " + (rec.result.cost / bestBVal).toFixed(2) + " times the best proven lower bound; they differ by " + (rec.result.cost - bestBVal).toFixed(4) +
+      (bestClB && bestClB.value > bestBVal ? " (against the highest claimed lower bound: " + (rec.result.cost - bestClB.value).toExponential(2) + ")." : ".")
+    : null;
   /* a setting can have no verified entry yet (tests/test_data.py keeps the published ones from it) */
   add(clear("scorebar"), [
     h("span", { title: rec ? "J(f) = " + fmtCost(rec.result.cost) + " ± " + errPlain(rec.result.error_estimate) : null },
       "Best verified ", h("b", { text: rec ? shortCost(rec.result.cost) : "none yet" })),
     best ? h("span", { title: "As printed: " + fmtReported(best) }, "Best claimed ", h("b", { text: shortPrinted(fmtReported(best)) })) : null,
-    h("span", null, "Best lower bound ", h("b", { text: fmtBound(lbs.best_value) })),
-    /* the gap: how many times the best verified cost exceeds the best lower bound (as on the home page) */
-    rec ? h("span", { title: "The best verified cost is " + (rec.result.cost / lbs.best_value).toFixed(2) + " times the best lower bound; they differ by " + (rec.result.cost - lbs.best_value).toFixed(4) },
-      "Gap ", h("b", { text: (rec.result.cost / lbs.best_value).toFixed(2) + "×" })) : null]);
+    h("span", { title: bestB ? bestB.name + " (" + bestB.evidence + "): " + bestB.full_value : null },
+      "Best proven bound ", h("b", { text: bestBDisp })),
+    bestClB && bestClB.value > bestBVal ? h("span", {
+      title: "As reported: " + bestClB.full_value + " (" + shortAuthors(bestClB.authors) + ", " + bestClB.year + "; not yet peer-reviewed or independently verified here)"
+    }, "Best claimed bound ", h("b", { text: bestClB.display })) : null,
+    /* the gap: how many times the best verified cost exceeds the best proven lower bound (as on the home page) */
+    rec ? h("span", { title: gapTip }, "Gap ", h("b", { text: (rec.result.cost / bestBVal).toFixed(2) + "×" })) : null]);
 
   /* Disputed claims are hidden unless their box is ticked; the box says how many there are. */
   document.getElementById("n-disputed").textContent = String(disputed.length);
@@ -734,25 +1210,62 @@ function renderBoard() {
   if (!rows.length) tb.append(h("tr", null, h("td", { colspan: 7, class: "empty", text: "Tick an evidence level to show entries." })));
   rows.forEach(function (x) { tb.append(x.e ? verifiedRow(x.e, x.rank, st, paperOf[x.e.id]) : claimedRow(x.p, x.rank, st)); });
   alignValues(tb);
+
+  /* Lower bounds leaderboard */
+  var rawBounds = allLowerBounds(st);
+  var activeBounds = rawBounds.filter(function (b) { return !b.disputed; });
+  var disputedBounds = rawBounds.filter(function (b) { return !!b.disputed; });
+  var counts = { "Peer-reviewed": 0, "Lean-verified": 0, "Numerically verified": 0, "Claimed": 0 };
+  activeBounds.forEach(function (b) { if (counts.hasOwnProperty(b.evidence)) counts[b.evidence]++; });
+  var activeKinds = Object.keys(counts).filter(function (k) { return counts[k] > 0; }).length;
+  var multiBoundTypes = activeKinds > 1 || disputedBounds.length > 0;
+  document.getElementById("bound-ticks").hidden = !multiBoundTypes;
+  document.getElementById("bound-peer-toggle").hidden = !counts["Peer-reviewed"];
+  document.getElementById("bound-lean-toggle").hidden = !counts["Lean-verified"];
+  document.getElementById("bound-numerical-toggle").hidden = !counts["Numerically verified"];
+  document.getElementById("bound-claimed-toggle").hidden = !counts["Claimed"];
+  document.getElementById("n-bound-disputed").textContent = String(disputedBounds.length);
+  document.getElementById("bound-disputed-toggle").hidden = !disputedBounds.length;
+  if (pendingOpenEntry && pendingOpenEntry.indexOf("bound/") === 0 &&
+      disputedBounds.some(function (b) { return b.id === pendingOpenEntry.slice(6); })) {
+    document.getElementById("show-bound-disputed").checked = true;
+  }
+  var showBPeer = document.getElementById("show-bound-peer").checked;
+  var showBLean = document.getElementById("show-bound-lean").checked;
+  var showBNumerical = document.getElementById("show-bound-numerical").checked;
+  var showBClaimed = document.getElementById("show-bound-claimed").checked;
+  var showBDisputed = document.getElementById("show-bound-disputed").checked;
+
+  var allB = rankedBounds(activeBounds);
+  disputedBounds.forEach(function (b) {
+    var i = 0;
+    while (i < allB.length && allB[i].value >= b.value) i++;
+    b.rank = "–";
+    allB.splice(i, 0, b);
+  });
+  var boundRows = allB.filter(function (b) {
+    if (b.disputed) return showBDisputed;
+    if (!multiBoundTypes) return true;
+    if (b.evidence === "Peer-reviewed") return showBPeer;
+    if (b.evidence === "Lean-verified") return showBLean;
+    if (b.evidence === "Numerically verified") return showBNumerical;
+    return showBClaimed;
+  });
+  var lb = clear("bound-rows");
+  if (!boundRows.length) lb.append(h("tr", null, h("td", { colspan: 7, class: "empty", text: "Tick an evidence level to show lower bounds." })));
+  boundRows.forEach(function (b) { lb.append(boundRow(b, st)); });
+  alignValues(lb);
+
+  var vcBtn = document.getElementById("view-controllers"), vbBtn = document.getElementById("view-bounds");
+  if (vcBtn) vcBtn.textContent = "Controllers (" + (st.entries.length + claims.length) + ")";
+  if (vbBtn) vbBtn.textContent = "Lower bounds (" + activeBounds.length + ")";
+  applyBoardView();
+
   if (pendingOpenEntry) {
     var openId = pendingOpenEntry;
     pendingOpenEntry = null;
     openEntryRow(openId);
   }
-
-  var lb = clear("bound-rows"), bs = lbs.bounds;
-  Object.keys(bs).sort(function (a, b) { return bs[b].value - bs[a].value; }).forEach(function (k, i) {
-    var b = bs[k];
-    lb.append(h("tr", null,
-      h("td", { class: "num", text: String(i + 1) }),
-      valueCell(fmtBound(b.value_rounded_down), "Rounded down from " + b.value.toPrecision(10)),
-      h("td", null, evidenceTag(b.evidence, safeHref(b.source))),
-      h("td", null, b.label + " ", h("a", { href: "problem.html#eq-" + b.equation, text: "(" + b.equation + ")" }),
-        BOUND_IDEA[k] ? [" ", h("span", { class: "idea", math: "· " + BOUND_IDEA[k] })] : null),
-      h("td", null, linkOrText(shortAuthors(b.authors), b.source)),
-      h("td", { text: String(b.year) })));
-  });
-  alignValues(lb);
 }
 
 /* ---------- history ---------- */
@@ -863,10 +1376,12 @@ function fmtAxisBound(v) {
 function renderHistoryCharts() {
   var maxDataYear = HIST.reduce(function (m, p) { return Math.max(m, Math.floor(p.x)); }, 2026);
   var yMax = Math.max(new Date().getFullYear(), maxDataYear) + 2;
-  var st = setting(D.benchmark), rec = recordOf(st);
+  var st = setting(D.benchmark), rec = recordOf(st), bestB = bestVerifiedBound(st);
+  var bestBVal = bestB ? bestB.value_rounded_down : st.lower_bounds.best_value;
+  var bestBDisp = bestB ? bestB.display : fmtBound(st.lower_bounds.best_value);
   historyChart(clear("hist-all"), HIST, { x: [1964, yMax], y: [0, 1], xTicks: yearTicks(1970, yMax - 1, 10),
     aria: "Benchmark costs by year from 1968, claimed and numerically verified",
-    refs: [{ y: st.lower_bounds.best_value, label: "proven lower bound " + fmtBound(st.lower_bounds.best_value) }],
+    refs: [{ y: bestBVal, label: "proven lower bound " + bestBDisp }],
     label: function (p) { return p.kind === "reported" && p.year === 1968 ? "ar" : null; } });
   var zb = zoomBounds(HIST, rec);
   var loTxt = zb[0].toFixed(5), hiTxt = zb[1].toFixed(5);
@@ -1275,7 +1790,10 @@ function renderContribute() {
   /* 2. Settings reference table */
   var stb = clear("settings-rows");
   D.settings.forEach(function (st) {
-    var rec = recordOf(st), lb = st.lower_bounds;
+    var rec = recordOf(st), bestB = bestVerifiedBound(st), bestClB = bestClaimedBound(st);
+    var lbDisp = bestB ? bestB.display : fmtBound(st.lower_bounds.best_value);
+    var lbTip = bestB ? bestB.name + " (" + bestB.evidence + ")" +
+      (bestClB && bestClB.value > bestB.value_rounded_down ? "; highest claimed: " + bestClB.display + " (" + shortAuthors(bestClB.authors) + ", " + bestClB.year + ")" : "") : null;
     var pick = h("button", { class: "btn", type: "button", text: "Use in prompt" });
     pick.addEventListener("click", function () {
       if (agentSel) { agentSel.value = st.id; agentSel.dispatchEvent(new Event("change")); }
@@ -1287,7 +1805,7 @@ function renderContribute() {
       h("td", { class: "num", text: String(st.k) }),
       h("td", { class: "num", text: String(st.sigma) }),
       valueCell(rec ? shortCost(rec.result.cost) : "none", rec ? "J(f) = " + fmtCost(rec.result.cost) : null),
-      valueCell(fmtBound(lb.best_value)),
+      valueCell(lbDisp, lbTip),
       h("td", { class: "nowrap" }, pick, " ", h("a", { href: "leaderboard.html#" + st.id, text: "Leaderboard" }))));
   });
   alignValues(stb);
@@ -1557,14 +2075,15 @@ function renderContribute() {
   });
 
   /* 4. Open targets list */
-  var st = setting(D.benchmark), rec = recordOf(st), bestRep = bestClaim(D.benchmark);
+  var st = setting(D.benchmark), rec = recordOf(st), bestRep = bestClaim(D.benchmark), bestB = bestVerifiedBound(st);
+  var bestBDisp = bestB ? bestB.display : fmtBound(st.lower_bounds.best_value);
   var first = ["A verified cost below the benchmark record, $" + shortCost(rec.result.cost) + "$, by the margin of the ", { href: "verification.html#record-rule", text: "record rule" }, "."];
   if (bestRep && bestRep.reported_cost < rec.result.cost) first.push(" In particular, a controller file that reproduces the $" + fmtReported(bestRep) + "$ claimed by " +
     andJoin(bestRep.authors) + " would settle whether that value or the verified record is the better one.");
   var ul = clear("targets");
   [
     first,
-    ["A proven lower bound above $" + fmtBound(st.lower_bounds.best_value) + "$ at the benchmark. Bounds are added by pull request to ", h("code", { text: "witsenhausen/bounds.py" }), ", with a reference or a proof."],
+    ["A stronger lower bound above $" + bestBDisp + "$ at the benchmark, or an independent audit of a claimed Lean or interval-arithmetic bound. Parametric bounds are added in ", h("code", { text: "witsenhausen/bounds.py" }), ", and setting-specific or machine-checked bounds in ", h("code", { text: "data/bounds_literature.json" }), "."],
     ["A controller file that reproduces one of the ", { href: "leaderboard.html", text: "claimed costs on the leaderboard" }, ", or a check showing that a printed cost is wrong, which marks the claim as disputed."],
     ["A new result about the optimum for the ", { href: "theory.html", text: "theory log" }, ", or a correction to an entry."]
   ].forEach(function (parts) { ul.append(h("li", null, rich(parts))); });
@@ -1582,7 +2101,7 @@ document.querySelectorAll("[data-copy-target]").forEach(function (btn) {
 /* ---------- start ---------- */
 var redraw = null, recolor = null;  /* redraw: after a resize; recolor: after the theme changes */
 if (D) {
-  if (PAGE === "index") { renderHero(); renderTop(5); redraw = recolor = renderHero; }
+  if (PAGE === "index") { renderProgress(); renderNews(4); renderTop(5); renderTopBounds(4); redraw = recolor = renderProgress; }
   else if (PAGE === "leaderboard") { initLeaderboard(); recolor = renderBoard; }
   else if (PAGE === "history") { renderHistory(); redraw = recolor = renderHistoryCharts; }
   else if (PAGE === "theory") renderTheory();
