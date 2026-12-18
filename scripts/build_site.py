@@ -169,8 +169,9 @@ def social_html(site: dict, page: dict, title: str) -> str:
     ])
 
 
-def build_api_leaderboard(site: dict, results: dict, literature: list, bounds_literature: list) -> dict:
+def build_api_leaderboard(site: dict, results: dict, literature: list, bounds_literature: list | None = None) -> dict:
     """Compact machine-readable leaderboard JSON (omits large plot sample arrays)."""
+    bounds_literature = bounds_literature or []
     base = site.get("site_url", "").rstrip("/")
     settings_out = []
     for s in results["settings"]:
@@ -222,8 +223,9 @@ def build_api_leaderboard(site: dict, results: dict, literature: list, bounds_li
     }
 
 
-def build_llms_txt(site: dict, results: dict, literature: list, bounds_literature: list) -> str:
+def build_llms_txt(site: dict, results: dict, literature: list, bounds_literature: list | None = None) -> str:
     """Single-file entry point for AI agents following the llms.txt convention."""
+    bounds_literature = bounds_literature or []
     base = site.get("site_url", "").rstrip("/")
     repo = site.get("repo_url", "").rstrip("/")
     tol = results["record_rule"]["tolerance"]
