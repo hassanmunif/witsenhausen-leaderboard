@@ -71,6 +71,28 @@
       "assumptions": "Stated to hold under the hypotheses of the repository’s refined comparison using additional analytic estimates and numerical enclosures; explicitly not certified by the Lean 4 package, and not yet peer-reviewed or independently audited here.",
       "ai_assistance": "OpenAI’s Codex assisted in developing and refining mathematical arguments, deriving and verifying bounds, implementing numerical verification procedures, and editing the manuscript.",
       "notes": "Combined with the repository’s upper bound on the nineteen-panel policy, claims an absolute optimality gap below $9.21 \\times 10^{-26}$. Listed separately from Theorem A because it is outside the Lean 4 package."
+    },
+    {
+      "id": "zhang-2026-theorem-6-1",
+      "setting": "k0.20_s5",
+      "year": 2026,
+      "date": "2026-12-18",
+      "evidence": "Claimed",
+      "name": "Comparison with a reference signal (Theorem 6.1)",
+      "idea": "global localization, Lean 4",
+      "reported_bound": 0.166922310095540647682618169,
+      "reported_as": "0.166922310095540647682618169",
+      "authors": "Kaiqing Zhang",
+      "title": "A Constructive Solution to Witsenhausen’s Counterexample",
+      "venue": "Zenodo preprint, 18 December 2026, Theorem 6.1, Eq. (6.6)",
+      "url": "https://github.com/kzhang66/kzhang66.github.io/blob/2c4951b026bcacd5299b0072dd7208ee1ce0e3c2/assets/Lean/selected/W61Final.lean#L46-L51",
+      "paper_url": "https://doi.org/10.5281/zenodo.25402366",
+      "code_url": "https://github.com/kzhang66/kzhang66.github.io/tree/2c4951b026bcacd5299b0072dd7208ee1ce0e3c2/assets/Lean/24-decimals",
+      "method": "The proof locates the branches and jumps of every optimal signal, then bounds the savings from changing the reference signal and refitting the receiver, including the contribution of both tails.",
+      "artifacts": "Lean 4.19.0 and Mathlib. The proof archive includes the source files, build instructions for label 6.1 and the axiom report in Inspect.out.",
+      "assumptions": "The declaration Wits.Gaussian.V14.Final.optimum_digits has no hypotheses. Its axiom report lists only propext, Classical.choice and Quot.sound. Independent replay by the leaderboard is pending.",
+      "ai_assistance": "The manuscript credits GPT-6.3 Astra (OpenAI) and Kaiqing Zhang. GPT-Astra assisted with the derivations, proofs, code, numerical tests and writing. Claude assisted with the Lean formalization.",
+      "notes": "The strict lower bound and the upper bound $J^\\star < 0.166922310095540647682618269$ determine the optimal cost to 24 decimal places. The Lean proof of the sharp lower bound was released after the December 18 manuscript."
     }
   ]
 }
