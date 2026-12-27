@@ -4,6 +4,7 @@
  "authors": [
   "Kaiqing Zhang"
  ],
+ "ai_assistance": "OpenAI's GPT-6.3 Astra helped implement the numerical fitting of signal branches and switching points and test the resulting piecewise affine controller.",
  "date": "2026-12-14",
  "setting": {
   "k": 0.3,
