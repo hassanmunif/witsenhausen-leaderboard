@@ -7,6 +7,7 @@ authors:
     family-names: Munif
     affiliation: "CRAN (UMR 7039), CNRS, Université de Lorraine"
     orcid: "https://orcid.org/0009-0009-8838-243X"
+doi: "10.5281/zenodo.25672276"
 url: "https://witsenhausen.org/"
 repository-code: "https://github.com/hassanmunif/witsenhausen-leaderboard"
 license: MIT

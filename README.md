@@ -1,5 +1,7 @@
 # Witsenhausen leaderboard
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25672276.svg)](https://doi.org/10.5281/zenodo.25672276)
+
 A verified leaderboard for [Witsenhausen's counterexample](https://en.wikipedia.org/wiki/Witsenhausen%27s_counterexample), a decentralized control problem that has been open since 1968. Every cost here is recomputed by a reference evaluator from a submitted controller file.
 
 **Site:** https://witsenhausen.org/
