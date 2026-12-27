@@ -59,6 +59,19 @@ python -m witsenhausen score submissions/k0.20_s5/reference-curved-steps.json</c
   <p class="after">The evaluator is <a href="__REPO_URL__/blob/main/witsenhausen/evaluator.py"><code>witsenhausen/evaluator.py</code></a>, and these checks are in <a href="__REPO_URL__/blob/main/tests/test_evaluator.py"><code>tests/test_evaluator.py</code></a>. They run on every pull request.</p>
 </div>
 
+<h2 class="subhead" id="lean">Lower bounds in Lean</h2>
+<div class="prose">
+  <p>A lower bound says that no pair of controllers does better, so no controller file can confirm it. A proof in Lean 4 can be checked by machine, but only for the statement it was given. A bound is marked <span class="ev lean">Lean-verified</span> when all of the following hold.</p>
+  <ul>
+    <li><strong>The statement is the right one.</strong> It uses only Mathlib definitions, is short enough to read, and says that \(J^\star(k, \sigma) \ge B\) over all Borel measurable pairs \((f, g)\), for the setting and the value \(B\) listed. The <a href="contribute.html#challenge">reference statement</a> does this; an equivalent one is accepted after a maintainer has checked it.</li>
+    <li><strong>Nothing is assumed.</strong> The theorem has no extra hypotheses, and its proof uses only Lean’s standard axioms: <code>propext</code>, <code>Classical.choice</code> and <code>Quot.sound</code>.</li>
+    <li><strong>Someone other than the authors has replayed it.</strong> The usual route is the <a href="https://palomar-registry.org/how-to-submit">Palomar registry</a>, which builds a fixed commit, compares the proved theorem with the statement, and checks the proof with Lean’s kernel and a second, independent one.</li>
+  </ul>
+  <p>Palomar checks that the proof matches its statement; whether that statement is the bound listed here is checked by a maintainer of this site. Until both are done, a bound with public Lean files stays <span class="ev lean-author">Lean (author-checked)</span>. So does a proof that needs an extra hypothesis, for example that an optimal pair exists.</p>
+  <p>The maintainer’s own bound, \(0.165435159591612\) at the benchmark, was marked Lean-verified before this rule was written. It rests on the maintainer’s own build, and a Palomar check is in preparation.</p>
+  <p>To submit a bound, see <a href="contribute.html#lower-bound">Submit a lower bound</a>.</p>
+</div>
+
 <details class="more formulas" id="formulas">
   <summary>Formulas</summary>
   <div class="prose">
