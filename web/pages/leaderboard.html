@@ -6,16 +6,16 @@
   <details class="more">
     <summary>Evidence levels, tags, ranks and dates</summary>
     <ul class="evidence">
-      <li><span class="ev numerical">Numerically verified</span>: for controllers, recomputed here from a controller file by the <a href="verification.html">reference evaluator</a>; for lower bounds, a computer-assisted bound independently replayed here.</li>
       <li><span class="ev lean">Lean-verified</span>: a lower bound proved end-to-end in Lean (standard axioms only) whose public proof files, statement and axioms have been independently replayed and audited here.</li>
-      <li><span class="ev peer">Peer-reviewed</span>: a lower bound with a published proof in a peer-reviewed venue; parametric bounds are computed here and rounded down.</li>
+      <li><span class="ev numerical">Numerically verified</span>: for controllers, recomputed here from a controller file by the <a href="verification.html">reference evaluator</a>; for lower bounds, a computer-assisted bound independently replayed here.</li>
       <li><span class="ev lean-author">Lean (author-checked)</span>: a lower bound with public Lean 4 proof files and author replay/axiom records, awaiting independent replay and statement audit here.</li>
+      <li><span class="ev peer">Peer-reviewed</span>: a lower bound with a published proof in a peer-reviewed venue; parametric bounds are computed here and rounded down.</li>
       <li><span class="ev claimed">Claimed</span>: stated in a paper or preprint, not yet peer-reviewed or independently verified here.</li>
     </ul>
     <p>An evidence level opens the evidence behind its entry: the controller file of a verified cost, the audit or verification record of a verified lower bound, the public Lean repository of an author-checked Lean bound, or the paper or repository of a claimed entry or peer-reviewed bound. Links that leave this site are marked ↗.</p>
     <p>A claimed cost or lower bound is marked <span class="tag">disputed</span> when there is evidence against it. Disputed claims are hidden unless you tick Disputed. They are not ranked, and their details give the reason.</p>
     <p>An entry tagged <span class="tag ai">AI-assisted</span> was found with the help of an AI model, as its authors declare. Its tooltip and its details say which model and what it did.</p>
-    <p>The verified entry marked <span class="tag record">record</span> holds the record under the <a href="verification.html#record-rule">record rule</a>: it was the first to reach its cost. Verified costs within the record rule’s margin share a rank, shown as =1, with the record holder listed first. Ranks count every non-disputed entry in a table, so they stay the same when you untick an evidence level.</p>
+    <p>The verified entry marked <span class="tag record">record</span> holds the record under the <a href="verification.html#record-rule">record rule</a>: it was the first to reach its cost. Verified costs within the record rule’s margin share a rank, shown as =1, with the record holder listed first. Tied lower bounds share a rank as well, ordered by evidence level (Lean-verified, Numerically verified, Lean (author-checked), Peer-reviewed, Claimed) and then earliest date. Ranks count every non-disputed entry in a table, so they stay the same when you untick an evidence level.</p>
     <p>Entries marked <em>(this site)</em> come from this site’s reference optimizer, run by the maintainer. They are scored by the same evaluator as every other entry, and their files and code are public (<a href="about.html#interests">conflict of interest</a>).</p>
     <p>Costs and lower bounds are shown to thirteen decimals at most (lower bounds are never rounded up); the full value is in the tooltip and in the details. A controller taken from a paper is dated by the paper’s year; its details name who made the controller file and when it was verified here.</p>
   </details>
@@ -52,10 +52,10 @@
 <div class="tablehead">
   <h2 class="subhead" id="lower-bounds">Lower bounds</h2>
   <div class="ticks" id="bound-ticks" role="group" aria-label="Lower-bound evidence levels to show">
-    <label id="bound-peer-toggle" title="Proved in a peer-reviewed paper"><input type="checkbox" id="show-bound-peer" checked> <span class="ev peer">Peer-reviewed</span></label>
     <label id="bound-lean-toggle" title="Formal Lean proof independently replayed and audited here"><input type="checkbox" id="show-bound-lean" checked> <span class="ev lean">Lean-verified</span></label>
     <label id="bound-numerical-toggle" title="Computer-assisted bound independently replayed here"><input type="checkbox" id="show-bound-numerical" checked> <span class="ev numerical">Numerically verified</span></label>
     <label id="bound-lean-author-toggle" title="Public Lean 4 proof and author replay/axiom records; independent replay and audit here pending"><input type="checkbox" id="show-bound-lean-author" checked> <span class="ev lean-author">Lean (author-checked)</span></label>
+    <label id="bound-peer-toggle" title="Proved in a peer-reviewed paper"><input type="checkbox" id="show-bound-peer" checked> <span class="ev peer">Peer-reviewed</span></label>
     <label id="bound-claimed-toggle" title="Stated in a preprint or manuscript, not yet peer-reviewed or independently verified here"><input type="checkbox" id="show-bound-claimed" checked> <span class="ev claimed">Claimed</span></label>
     <label id="bound-disputed-toggle" title="Claimed lower bounds with evidence against them; not ranked"><input type="checkbox" id="show-bound-disputed"> <span class="ev disputed">Disputed (<span id="n-bound-disputed">0</span>)</span></label>
   </div>

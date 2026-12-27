@@ -152,6 +152,21 @@ function bestClaim(id) {
 /* Lower bounds: combine the parametric peer-reviewed bounds computed in witsenhausen/bounds.py with
    setting-specific bounds from data/bounds_literature.json. */
 var VERIFIED_BOUND_LEVELS = { "Peer-reviewed": 1, "Lean-verified": 1, "Numerically verified": 1 };
+var BOUND_EVIDENCE_ORDER = {
+  "Lean-verified": 0,
+  "Numerically verified": 1,
+  "Lean (author-checked)": 2,
+  "Peer-reviewed": 3,
+  "Claimed": 4
+};
+function boundEvidenceRank(ev) {
+  return BOUND_EVIDENCE_ORDER.hasOwnProperty(ev) ? BOUND_EVIDENCE_ORDER[ev] : 99;
+}
+function compareBounds(a, b) {
+  return (b.value - a.value) ||
+    (boundEvidenceRank(a.evidence) - boundEvidenceRank(b.evidence)) ||
+    ((a.date || "") < (b.date || "") ? -1 : (a.date || "") > (b.date || "") ? 1 : 0);
+}
 var BOUND_IDEA = {
   grover_sahai: "information-theoretic",
   grover_park_sahai: "sphere packing",
@@ -223,12 +238,12 @@ function bestBoundByEvidence(st, level) {
 }
 function bestVerifiedBound(st) {
   var list = allLowerBounds(st).filter(function (b) { return !b.disputed && VERIFIED_BOUND_LEVELS[b.evidence]; });
-  list.sort(function (a, b) { return b.value - a.value; });
+  list.sort(compareBounds);
   return list[0] || null;
 }
 function bestUnverifiedBound(st) {
   var list = allLowerBounds(st).filter(function (b) { return !b.disputed && !VERIFIED_BOUND_LEVELS[b.evidence]; });
-  list.sort(function (a, b) { return b.value - a.value; });
+  list.sort(compareBounds);
   return list[0] || null;
 }
 function niceTicks(lo, hi, n) {
@@ -580,12 +595,13 @@ function renderProgress() {
     svg.append(s("circle", { class: "dot", cx: X(p.x), cy: Y(p.y), r: 3.8, fill: c }));
   });
   var hasClaim = bestClB && (!bestB || bestClB.value > bestB.value_rounded_down);
-  var colUnv = bestClB && bestClB.evidence === "Lean (author-checked)" ? colLean : colClaim;
+  var unvIsLean = !!(bestClB && bestClB.evidence === "Lean (author-checked)");
+  var colUnv = unvIsLean ? colLean : colClaim;
   if (hasClaim) {
     var cx = X(boundYearX(bestClB)), cy = Y(bestClB.value);
     var cTick = s("line", { x1: cx - 7, x2: cx + 7, y1: cy, y2: cy, stroke: colUnv, "stroke-width": 2, "stroke-dasharray": "4 2" });
     svg.append(cTick);
-    svg.append(s("circle", { class: "dot", cx: cx, cy: cy, r: 3.8, fill: colUnv }));
+    svg.append(s("circle", { class: unvIsLean ? "dot ring-lean" : "dot", cx: cx, cy: cy, r: 3.8, fill: unvIsLean ? cssVar("--page") : colUnv }));
   }
 
   /* Single clean callout at the 2026 convergence */
@@ -605,7 +621,7 @@ function renderProgress() {
     legItems.push({ color: colUnv, dashed: true, label: bestClB.evidence === "Lean (author-checked)" ? "Lean (author-checked) bound" : "Claimed lower bound" });
   }
   var rowH = 19, padX = 11, padY = 9, sw = 24;
-  var legW = W < 520 ? 196 : 216, legH = padY * 2 + legItems.length * rowH - 4;
+  var legW = W < 520 ? 204 : 224, legH = padY * 2 + legItems.length * rowH - 4;
   var legX = m.l + iw - legW - 10, legY = Y(0.86);
   var legG = s("g", { class: "inlegend" });
   legG.append(s("rect", { x: legX, y: legY, width: legW, height: legH, rx: 3, fill: cssVar("--page"), stroke: cssVar("--rule"), "stroke-width": 1 }));
@@ -1084,12 +1100,12 @@ function ranked(rows, st) {
   });
   return out;
 }
-/* Rank non-disputed lower bounds highest first; equal values share a rank ("=1"), earlier date first. */
+/* Rank non-disputed lower bounds highest first; equal values share a rank ("=1"), ordered by
+   evidence level (Lean-verified, Numerically verified, Lean (author-checked), Peer-reviewed,
+   Claimed) and then earliest date. */
 function rankedBounds(list) {
   var groups = [];
-  list.slice().sort(function (a, b) {
-    return (b.value - a.value) || ((a.date || "") < (b.date || "") ? -1 : (a.date || "") > (b.date || "") ? 1 : 0);
-  }).forEach(function (x) {
+  list.slice().sort(compareBounds).forEach(function (x) {
     var g = groups.filter(function (g) { return g[0].value === x.value; })[0];
     if (g) g.push(x); else groups.push([x]);
   });
