@@ -849,13 +849,13 @@ function shortAuthors(list) {
    a claimed cost or of a lower bound. Its tooltip says what the level means. */
 var EVIDENCE = {
   "Numerically verified": { cls: "numerical", tip: "Numerically verified: recomputed here from this controller file" },
-  "Lean-verified": { cls: "lean", tip: "Lean-verified: proved end-to-end in Lean (standard axioms only) with public proof files" },
+  "Lean-verified": { cls: "lean", tip: "Lean-verified: formal Lean proof (standard axioms only) independently replayed and audited here" },
   "Claimed": { cls: "claimed", tip: "Claimed: printed in this paper, not checked here" },
   "Peer-reviewed": { cls: "peer", tip: "Peer-reviewed: the proof is published; the value is computed here and rounded down" }
 };
 var BOUND_EVIDENCE = {
   "Peer-reviewed": { cls: "peer", tip: "Peer-reviewed: proved in a peer-reviewed paper" },
-  "Lean-verified": { cls: "lean", tip: "Lean-verified: proved end-to-end in Lean (standard axioms only) with public proof files" },
+  "Lean-verified": { cls: "lean", tip: "Lean-verified: formal Lean proof (standard axioms only) independently replayed and audited here" },
   "Numerically verified": { cls: "numerical", tip: "Numerically verified: computer-assisted bound independently replayed here" },
   "Claimed": { cls: "claimed", tip: "Claimed: stated in a preprint or manuscript, not yet peer-reviewed or independently verified here" }
 };

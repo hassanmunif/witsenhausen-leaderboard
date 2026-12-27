@@ -2,6 +2,18 @@
   "note": "Short, reverse-chronological updates shown on the front page (latest four by default). Dates are YYYY-MM-DD. Text may contain inline LaTeX between dollar signs.",
   "entries": [
     {
+      "date": "2026-12-26",
+      "text": "Added Adaptive Transport Particles by Z. Yang, tying for first place across all five $\\sigma = 5$ settings.",
+      "link": "leaderboard.html#k0.20_s5/z-yang-adaptive-transport-particles",
+      "link_text": "View entry"
+    },
+    {
+      "date": "2026-12-26",
+      "text": "Added Kaiqing Zhang’s claimed benchmark lower bound ($J^\\star > 0.166922310095540647682618169$, Theorem 6.1) with its Lean 4 proof links.",
+      "link": "leaderboard.html#k0.20_s5/bound/zhang-2026-theorem-6-1",
+      "link_text": "View bound"
+    },
+    {
       "date": "2026-12-18",
       "text": "Added a lower-bounds leaderboard with December 2026 Lean-verified and claimed bounds.",
       "link": "leaderboard.html#lower-bounds",
