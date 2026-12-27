@@ -312,7 +312,7 @@ def build_llms_txt(site: dict, results: dict, literature: list, bounds_literatur
         "- Score candidates with `witsenhausen.evaluate(f, k, sigma)` (you may pass `check=False` during inner loops, then verify final candidates with default `check=True`).",
         "- Avoid `< 10 sigma` noise truncation during optimization: cutting at `5 sigma` underestimates step-controller costs by ~`2.5e-5` (see `notes/tseng-tang-2017.md`).",
         "- Note on `error_estimate`: `witsenhausen/evaluator.py` integrates the conditional variance `E[Var(X1 | Y)]` directly without `E[X1^2] - E[g*(Y)^2]` cancellation, and scales rounding error with `cost * sqrt(n_pieces)`. Keeping piece counts moderate keeps your error estimate near `1e-14`.",
-        "- Parametric peer-reviewed lower bounds live in `witsenhausen/bounds.py`, and setting-specific / preprint / machine-checked bounds live in `data/bounds_literature.json`; tightening a lower bound or independently auditing a claimed Lean/interval-arithmetic bound (via PR) is also a major open target.",
+        "- Parametric peer-reviewed lower bounds live in `witsenhausen/bounds.py`, and setting-specific / preprint / machine-checked bounds live in `data/bounds_literature.json`; tightening a lower bound or independently auditing an author-checked Lean or claimed interval-arithmetic bound (via PR) is also a major open target.",
         "",
         "## Submission format (`witsenhausen-controller/v1`)",
         "Place your file at `submissions/<setting-id>/<your-slug>.json`.",
