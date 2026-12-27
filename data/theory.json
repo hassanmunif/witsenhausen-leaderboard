@@ -220,6 +220,16 @@
    "url": "https://arxiv.org/abs/2612.29310",
    "evidence": "Preprint",
    "claim": "Develops a variational calculus for Gaussian mixtures and a Bellman comparison showing that at the benchmark $k = 1/5$, $\\sigma = 5$, every optimal sender has a nondecreasing version with four or five gently rising steps near the origin (slope below $1/20$) separated by jumps exceeding six noise standard deviations, certifying $J^\\star \\ge 0.1669091$ (within $0.01\\%$ of an explicit policy), with a companion repository claiming a further interval-arithmetic refinement."
+  },
+  {
+   "year": 2026,
+   "kind": "Constructive solution & global bound",
+   "authors": "K. Zhang",
+   "title": "A constructive solution to Witsenhausen's counterexample",
+   "venue": "Zenodo preprint, December 2026 (Lean 4 companion)",
+   "url": "https://doi.org/10.5281/zenodo.25402366",
+   "evidence": "Preprint",
+   "claim": "Constructs globally optimal control pairs and characterizes all optimal pairs for every $k, \\sigma > 0$ via analyticity of the observation density and finite binary searches, with small-$k$ lattice asymptotics and scaling laws for finite-level, bounded-gain and piecewise-affine approximations. At the benchmark $k = 0.2$, $\\sigma = 5$, proves infinitely many tail jumps and (with a computer-assisted and Lean 4 companion) claims twelve jumps on $[-49.4, 49.4]$ and $0.166922310095540647682618169 < J^\\star < 0.166922310095540647682618269$."
   }
  ]
 }
