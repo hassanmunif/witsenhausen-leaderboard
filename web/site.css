@@ -196,6 +196,7 @@ a.ev:hover { color: var(--link); text-decoration-color: currentColor; }
 .ev.claimed::before { background: var(--s1); }
 .ev.numerical::before { background: var(--s2); }
 .ev.lean::before { background: var(--lean); }
+.ev.lean-author::before { background: transparent; box-shadow: inset 0 0 0 1.7px var(--lean); }
 .ev.peer::before { background: var(--good); }
 ul.evidence { list-style: none; padding-left: 0; }
 /* a disputed claim: a ring, as in the history chart */

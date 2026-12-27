@@ -29,7 +29,7 @@ LITERATURE = load("literature.json")["results"]
 BOUNDS_LITERATURE = load("bounds_literature.json")["bounds"]
 THEORY = load("theory.json")["entries"]
 NEWS = load("news.json")["entries"]
-BOUND_EVIDENCE = ("Peer-reviewed", "Lean-verified", "Numerically verified", "Claimed")
+BOUND_EVIDENCE = ("Peer-reviewed", "Lean-verified", "Numerically verified", "Lean (author-checked)", "Claimed")
 SUBMISSIONS = sorted((ROOT / "submissions").glob("*/*.json"))
 DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 LAST_YEAR = date.today().year + 1
@@ -108,6 +108,8 @@ def test_bounds_literature_rows_are_complete():
         assert math.isclose(float(b["reported_as"]), b["reported_bound"], rel_tol=1e-15, abs_tol=0.0), \
             f"{b['id']}: reported_as {b['reported_as']} disagrees with reported_bound {b['reported_bound']}"
         assert b["reported_bound"] > 0.0, f"{b['id']}: bound must be positive"
+        if b["evidence"] == "Lean (author-checked)":
+            assert b.get("code_url"), f"{b['id']}: Lean (author-checked) bound requires a public code_url"
         ver = b.get("verification")
         if b["evidence"] in ("Lean-verified", "Numerically verified"):
             assert isinstance(ver, dict), f"{b['id']}: {b['evidence']} bound requires a verification record"

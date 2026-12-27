@@ -226,8 +226,10 @@ function bestVerifiedBound(st) {
   list.sort(function (a, b) { return b.value - a.value; });
   return list[0] || null;
 }
-function bestClaimedBound(st) {
-  return bestBoundByEvidence(st, "Claimed");
+function bestUnverifiedBound(st) {
+  var list = allLowerBounds(st).filter(function (b) { return !b.disputed && !VERIFIED_BOUND_LEVELS[b.evidence]; });
+  list.sort(function (a, b) { return b.value - a.value; });
+  return list[0] || null;
 }
 function niceTicks(lo, hi, n) {
   var span = hi - lo, step = Math.pow(10, Math.floor(Math.log10(span / n)));
@@ -417,7 +419,7 @@ function boundYearX(b) {
 function renderProgress() {
   var box = clear("progress-plot");
   var st = setting(D.benchmark), rec = recordOf(st), lin = entry(st, "affine-optimal");
-  var bestB = bestVerifiedBound(st), bestClB = bestClaimedBound(st);
+  var bestB = bestVerifiedBound(st), bestClB = bestUnverifiedBound(st);
 
   /* Upper-bound milestone frontier from all verified entries + non-disputed published claims. */
   var ubRaw = [];
@@ -578,11 +580,12 @@ function renderProgress() {
     svg.append(s("circle", { class: "dot", cx: X(p.x), cy: Y(p.y), r: 3.8, fill: c }));
   });
   var hasClaim = bestClB && (!bestB || bestClB.value > bestB.value_rounded_down);
+  var colUnv = bestClB && bestClB.evidence === "Lean (author-checked)" ? colLean : colClaim;
   if (hasClaim) {
     var cx = X(boundYearX(bestClB)), cy = Y(bestClB.value);
-    var cTick = s("line", { x1: cx - 7, x2: cx + 7, y1: cy, y2: cy, stroke: colClaim, "stroke-width": 2, "stroke-dasharray": "4 2" });
+    var cTick = s("line", { x1: cx - 7, x2: cx + 7, y1: cy, y2: cy, stroke: colUnv, "stroke-width": 2, "stroke-dasharray": "4 2" });
     svg.append(cTick);
-    svg.append(s("circle", { class: "dot", cx: cx, cy: cy, r: 3.8, fill: colClaim }));
+    svg.append(s("circle", { class: "dot", cx: cx, cy: cy, r: 3.8, fill: colUnv }));
   }
 
   /* Single clean callout at the 2026 convergence */
@@ -599,7 +602,7 @@ function renderProgress() {
     legItems.push({ color: colLean, dashed: false, label: "Lean-verified lower bound" });
   }
   if (hasClaim) {
-    legItems.push({ color: colClaim, dashed: true, label: "Claimed lower bound" });
+    legItems.push({ color: colUnv, dashed: true, label: bestClB.evidence === "Lean (author-checked)" ? "Lean (author-checked) bound" : "Claimed lower bound" });
   }
   var rowH = 19, padX = 11, padY = 9, sw = 24;
   var legW = W < 520 ? 196 : 216, legH = padY * 2 + legItems.length * rowH - 4;
@@ -650,8 +653,9 @@ function renderProgress() {
       tip.append(rl);
     }
     if (hasClaim && cur >= boundYearX(bestClB) - 0.15) {
-      var rc = h("div", { class: "row" }); var kc = h("i"); kc.style.background = colClaim;
-      rc.append(kc, h("span", { class: "v", text: bestClB.display }), h("span", { class: "l", text: "claimed (" + shortAuthors(bestClB.authors) + ", " + bestClB.date + ")" }));
+      var rc = h("div", { class: "row" }); var kc = h("i"); kc.style.background = colUnv;
+      var clLbl = bestClB.evidence === "Claimed" ? "claimed" : bestClB.evidence;
+      rc.append(kc, h("span", { class: "v", text: bestClB.display }), h("span", { class: "l", text: clLbl + " (" + shortAuthors(bestClB.authors) + ", " + bestClB.date + ")" }));
       tip.append(rc);
     }
     if (u && l && l.y > 0) {
@@ -813,7 +817,7 @@ function initLeaderboard() {
     if (btn) btn.addEventListener("click", function () { boardView = pair[1]; applyBoardView(); });
   });
   ["show-claimed", "show-verified", "show-disputed",
-   "show-bound-peer", "show-bound-lean", "show-bound-numerical", "show-bound-claimed", "show-bound-disputed"].forEach(function (id) {
+   "show-bound-peer", "show-bound-lean", "show-bound-numerical", "show-bound-lean-author", "show-bound-claimed", "show-bound-disputed"].forEach(function (id) {
     var el = document.getElementById(id);
     if (el) el.addEventListener("change", renderBoard);
   });
@@ -850,6 +854,7 @@ function shortAuthors(list) {
 var EVIDENCE = {
   "Numerically verified": { cls: "numerical", tip: "Numerically verified: recomputed here from this controller file" },
   "Lean-verified": { cls: "lean", tip: "Lean-verified: formal Lean proof (standard axioms only) independently replayed and audited here" },
+  "Lean (author-checked)": { cls: "lean-author", tip: "Lean (author-checked): public Lean 4 proof and author replay/axiom records; independent replay and audit here pending" },
   "Claimed": { cls: "claimed", tip: "Claimed: printed in this paper, not checked here" },
   "Peer-reviewed": { cls: "peer", tip: "Peer-reviewed: the proof is published; the value is computed here and rounded down" }
 };
@@ -857,6 +862,7 @@ var BOUND_EVIDENCE = {
   "Peer-reviewed": { cls: "peer", tip: "Peer-reviewed: proved in a peer-reviewed paper" },
   "Lean-verified": { cls: "lean", tip: "Lean-verified: formal Lean proof (standard axioms only) independently replayed and audited here" },
   "Numerically verified": { cls: "numerical", tip: "Numerically verified: computer-assisted bound independently replayed here" },
+  "Lean (author-checked)": { cls: "lean-author", tip: "Lean (author-checked): public Lean 4 proof and author replay/axiom records; independent replay and audit here pending" },
   "Claimed": { cls: "claimed", tip: "Claimed: stated in a preprint or manuscript, not yet peer-reviewed or independently verified here" }
 };
 function evidenceTag(level, href, isBound) {
@@ -1096,7 +1102,7 @@ function rankedBounds(list) {
 }
 function boundRow(b, st) {
   var evHref = (b.verification && b.verification.note && safeHref(b.verification.note)) ||
-    ((b.evidence === "Lean-verified" || b.evidence === "Numerically verified") && b.code_url && safeHref(b.code_url)) ||
+    ((b.evidence === "Lean-verified" || b.evidence === "Numerically verified" || b.evidence === "Lean (author-checked)") && b.code_url && safeHref(b.code_url)) ||
     safeHref(b.url);
   var valTip = b.parametric ? "Rounded down from " + b.full_value : "As reported: " + b.full_value;
   var nameCell = b.parametric
@@ -1118,6 +1124,7 @@ function boundRow(b, st) {
       : b.evidence === "Lean-verified" ? "Independently Lean-verified lower bound"
       : b.evidence === "Numerically verified" ? "Independently numerically verified lower bound"
       : b.evidence === "Peer-reviewed" ? "Peer-reviewed lower bound"
+      : b.evidence === "Lean (author-checked)" ? "Author-checked Lean 4 lower bound (independent replay and audit here pending)"
       : "Claimed lower bound (not yet peer-reviewed or independently verified here)";
     var bar = h("div", { class: "detailbar" },
       h("div", { class: "detailbar-left" }, h("span", { text: statusText })),
@@ -1168,12 +1175,13 @@ function renderBoard() {
   var paperOf = {};
   papers.forEach(function (r) { if (r.verified_by) paperOf[r.verified_by] = r; });
   var best = bestClaim(st.id);
-  var bestB = bestVerifiedBound(st), bestClB = bestClaimedBound(st);
+  var bestB = bestVerifiedBound(st), bestClB = bestUnverifiedBound(st);
   var bestBVal = bestB ? bestB.value_rounded_down : lbs.best_value;
   var bestBDisp = bestB ? bestB.display : fmtBound(lbs.best_value);
+  var clIsLean = bestClB && bestClB.evidence === "Lean (author-checked)";
   var gapTip = rec
     ? "The best verified cost is " + (rec.result.cost / bestBVal).toFixed(2) + " times the best proven lower bound; they differ by " + (rec.result.cost - bestBVal).toFixed(4) +
-      (bestClB && bestClB.value > bestBVal ? " (against the highest claimed lower bound: " + (rec.result.cost - bestClB.value).toExponential(2) + ")." : ".")
+      (bestClB && bestClB.value > bestBVal ? " (against the highest " + (clIsLean ? "author-checked" : "claimed") + " lower bound: " + (rec.result.cost - bestClB.value).toExponential(2) + ")." : ".")
     : null;
   /* a setting can have no verified entry yet (tests/test_data.py keeps the published ones from it) */
   add(clear("scorebar"), [
@@ -1183,8 +1191,9 @@ function renderBoard() {
     h("span", { title: bestB ? bestB.name + " (" + bestB.evidence + "): " + bestB.full_value : null },
       "Best proven bound ", h("b", { text: bestBDisp })),
     bestClB && bestClB.value > bestBVal ? h("span", {
-      title: "As reported: " + bestClB.full_value + " (" + shortAuthors(bestClB.authors) + ", " + bestClB.year + "; not yet peer-reviewed or independently verified here)"
-    }, "Best claimed bound ", h("b", { text: bestClB.display })) : null,
+      title: "As reported: " + bestClB.full_value + " (" + shortAuthors(bestClB.authors) + ", " + bestClB.year + "; " +
+        (clIsLean ? "Lean (author-checked), independent replay and audit here pending" : "not yet peer-reviewed or independently verified here") + ")"
+    }, clIsLean ? "Best author-checked bound " : "Best claimed bound ", h("b", { text: bestClB.display })) : null,
     /* the gap: how many times the best verified cost exceeds the best proven lower bound (as on the home page) */
     rec ? h("span", { title: gapTip }, "Gap ", h("b", { text: (rec.result.cost / bestBVal).toFixed(2) + "×" })) : null]);
 
@@ -1215,7 +1224,7 @@ function renderBoard() {
   var rawBounds = allLowerBounds(st);
   var activeBounds = rawBounds.filter(function (b) { return !b.disputed; });
   var disputedBounds = rawBounds.filter(function (b) { return !!b.disputed; });
-  var counts = { "Peer-reviewed": 0, "Lean-verified": 0, "Numerically verified": 0, "Claimed": 0 };
+  var counts = { "Peer-reviewed": 0, "Lean-verified": 0, "Numerically verified": 0, "Lean (author-checked)": 0, "Claimed": 0 };
   activeBounds.forEach(function (b) { if (counts.hasOwnProperty(b.evidence)) counts[b.evidence]++; });
   var activeKinds = Object.keys(counts).filter(function (k) { return counts[k] > 0; }).length;
   var multiBoundTypes = activeKinds > 1 || disputedBounds.length > 0;
@@ -1223,6 +1232,7 @@ function renderBoard() {
   document.getElementById("bound-peer-toggle").hidden = !counts["Peer-reviewed"];
   document.getElementById("bound-lean-toggle").hidden = !counts["Lean-verified"];
   document.getElementById("bound-numerical-toggle").hidden = !counts["Numerically verified"];
+  document.getElementById("bound-lean-author-toggle").hidden = !counts["Lean (author-checked)"];
   document.getElementById("bound-claimed-toggle").hidden = !counts["Claimed"];
   document.getElementById("n-bound-disputed").textContent = String(disputedBounds.length);
   document.getElementById("bound-disputed-toggle").hidden = !disputedBounds.length;
@@ -1233,6 +1243,7 @@ function renderBoard() {
   var showBPeer = document.getElementById("show-bound-peer").checked;
   var showBLean = document.getElementById("show-bound-lean").checked;
   var showBNumerical = document.getElementById("show-bound-numerical").checked;
+  var showBLeanAuthor = document.getElementById("show-bound-lean-author").checked;
   var showBClaimed = document.getElementById("show-bound-claimed").checked;
   var showBDisputed = document.getElementById("show-bound-disputed").checked;
 
@@ -1249,6 +1260,7 @@ function renderBoard() {
     if (b.evidence === "Peer-reviewed") return showBPeer;
     if (b.evidence === "Lean-verified") return showBLean;
     if (b.evidence === "Numerically verified") return showBNumerical;
+    if (b.evidence === "Lean (author-checked)") return showBLeanAuthor;
     return showBClaimed;
   });
   var lb = clear("bound-rows");
@@ -1790,10 +1802,11 @@ function renderContribute() {
   /* 2. Settings reference table */
   var stb = clear("settings-rows");
   D.settings.forEach(function (st) {
-    var rec = recordOf(st), bestB = bestVerifiedBound(st), bestClB = bestClaimedBound(st);
+    var rec = recordOf(st), bestB = bestVerifiedBound(st), bestClB = bestUnverifiedBound(st);
     var lbDisp = bestB ? bestB.display : fmtBound(st.lower_bounds.best_value);
+    var clKind = bestClB && bestClB.evidence === "Lean (author-checked)" ? "Lean (author-checked)" : "claimed";
     var lbTip = bestB ? bestB.name + " (" + bestB.evidence + ")" +
-      (bestClB && bestClB.value > bestB.value_rounded_down ? "; highest claimed: " + bestClB.display + " (" + shortAuthors(bestClB.authors) + ", " + bestClB.year + ")" : "") : null;
+      (bestClB && bestClB.value > bestB.value_rounded_down ? "; highest " + clKind + ": " + bestClB.display + " (" + shortAuthors(bestClB.authors) + ", " + bestClB.year + ")" : "") : null;
     var pick = h("button", { class: "btn", type: "button", text: "Use in prompt" });
     pick.addEventListener("click", function () {
       if (agentSel) { agentSel.value = st.id; agentSel.dispatchEvent(new Event("change")); }
@@ -2083,7 +2096,7 @@ function renderContribute() {
   var ul = clear("targets");
   [
     first,
-    ["A stronger lower bound above $" + bestBDisp + "$ at the benchmark, or an independent audit of a claimed Lean or interval-arithmetic bound. Parametric bounds are added in ", h("code", { text: "witsenhausen/bounds.py" }), ", and setting-specific or machine-checked bounds in ", h("code", { text: "data/bounds_literature.json" }), "."],
+    ["A stronger lower bound above $" + bestBDisp + "$ at the benchmark, or an independent audit of an author-checked Lean or claimed interval-arithmetic bound. Parametric bounds are added in ", h("code", { text: "witsenhausen/bounds.py" }), ", and setting-specific or machine-checked bounds in ", h("code", { text: "data/bounds_literature.json" }), "."],
     ["A controller file that reproduces one of the ", { href: "leaderboard.html", text: "claimed costs on the leaderboard" }, ", or a check showing that a printed cost is wrong, which marks the claim as disputed."],
     ["A new result about the optimum for the ", { href: "theory.html", text: "theory log" }, ", or a correction to an entry."]
   ].forEach(function (parts) { ul.append(h("li", null, rich(parts))); });
