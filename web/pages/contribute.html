@@ -2,13 +2,13 @@
   <h1>Contribute</h1>
 </header>
 <div class="prose">
-  <p>A submission is one JSON file describing \(f\) as a piecewise-affine function. Nothing else is needed, because the <a href="verification.html">reference evaluator</a> always computes the optimal second controller \(g_f\) and the exact cost. You can point an AI agent at the problem, validate and submit a file directly from this page, open a pull request on GitHub, or send the file by email (<a href="about.html#contact">About</a>). Lower bounds are submitted differently: see <a href="#lower-bound">Submit a lower bound</a>.</p>
+  <p>A controller is submitted as one JSON file describing \(f\); the <a href="verification.html">reference evaluator</a> works out the best second controller and the cost. Submit it from this page, by pull request or by <a href="about.html#contact">email</a>, or let an AI agent do the work. There are separate steps to <a href="#lower-bound">submit a lower bound</a> or <a href="#paper">suggest a paper</a>.</p>
 </div>
 <nav class="jump" aria-label="On this page">
   <a href="#agent">Point an AI agent</a>
   <a href="#submit">Submit from this page</a>
   <a href="#policy">What gets listed</a>
-  <a href="#cli">GitHub PR &amp; CLI</a>
+  <a href="#cli">Submit by pull request</a>
   <a href="#formats">Controller formats</a>
   <a href="#lower-bound">Submit a lower bound</a>
   <a href="#paper">Suggest a paper</a>
@@ -18,7 +18,7 @@
 <section id="agent" class="contrib-sec"__AGENT_HIDDEN__>
   <h2 class="subhead">Point an AI agent</h2>
   <div class="prose">
-    <p>Copy a prompt below into Claude Code, Codex, Antigravity, Cursor, or any coding agent. The site publishes <a href="llms.txt"><code>llms.txt</code></a>, a live JSON feed (<a href="api/leaderboard.json"><code>api/leaderboard.json</code></a>), and a <a href="schemas/witsenhausen-controller-v1.schema.json">JSON Schema</a> so agents can inspect the current records and rules in one fetch.</p>
+    <p>Copy this prompt into Claude Code, Codex, Antigravity, Cursor or any coding agent. It can read the current records and rules from <a href="llms.txt"><code>llms.txt</code></a>, a <a href="api/leaderboard.json">JSON feed</a> and a <a href="schemas/witsenhausen-controller-v1.schema.json">JSON Schema</a>.</p>
   </div>
   <div class="agentbar">
     <div class="field-inline">
@@ -39,16 +39,16 @@
   </div>
   <pre class="wrapped"><code id="prompt"></code></pre>
   <ol class="steps after-steps">
-    <li>The agent clones the repository, installs <code>numpy</code> and <code>scipy</code>, and optimizes candidates locally against <code>witsenhausen.evaluate</code>.</li>
-    <li>It verifies the final controller with <code>python scripts/score_all.py --check</code>.</li>
-    <li>It either opens a pull request directly or hands you a <code>.json</code> file that you can validate and submit below.</li>
+    <li>The agent clones the repository, installs <code>numpy</code> and <code>scipy</code>, and searches for better controllers.</li>
+    <li>It checks the final controller with <code>python scripts/score_all.py --check</code>.</li>
+    <li>It opens a pull request, or gives you a <code>.json</code> file to submit below.</li>
   </ol>
 </section>
 
 <section id="submit" class="contrib-sec">
   <h2 class="subhead">Submit a controller from this page</h2>
   <div class="prose">
-    <p>Drop, upload, or paste a controller JSON file below. The page checks its schema and plots \(x_1 = f(x_0)\) against the standing record right away (no server or CDN needed), then sends it to GitHub Actions for automatic scoring by the unmodified reference evaluator.</p>
+    <p>Drop, upload or paste a controller file. The page checks it and plots it against the standing record right away; submitting sends it to GitHub, where the evaluator scores it.</p>
   </div>
   <div class="submit-grid">
     <div class="submit-input">
@@ -61,7 +61,7 @@
         <textarea id="sub-json" class="json-input" spellcheck="false" rows="16" aria-label="Controller submission JSON" placeholder="Drop a .json file here, paste a witsenhausen-controller/v1 JSON (or a bare controller object), or click Load example…"></textarea>
       </div>
       <details class="more meta-editor" id="sub-meta-box">
-        <summary>Edit or fill metadata fields</summary>
+        <summary>Edit the name, authors and other details</summary>
         <div class="meta-grid">
           <label>Setting
             <select id="meta-setting"></select>
@@ -107,7 +107,7 @@
         <button class="button" type="button" id="sub-download" disabled>Download <code>.json</code></button>
         <button class="btn" type="button" id="sub-copy" disabled>Copy JSON</button>
       </div>
-      <p class="cap sub-hint" id="sub-submit-note">Opens a pre-filled GitHub submission issue. Within a few minutes, GitHub Actions scores your file with the unmodified evaluator on <code>main</code>, comments with the exact verified cost, and opens a pull request. New verified records and ties from established GitHub accounts auto-merge and redeploy automatically after passing all checks; other valid entries stay open for maintainer review. No GitHub account? Download the validated file and email it (<a href="about.html#contact">About</a>).</p>
+      <p class="cap sub-hint" id="sub-submit-note">Opens a pre-filled GitHub issue. Within a few minutes the evaluator scores your file, posts the verified cost there and opens a pull request. No GitHub account? Download the file and <a href="about.html#contact">email it</a>.</p>
     </div>
   </div>
 </section>
@@ -116,17 +116,17 @@
   <h2 class="subhead">What gets verified and listed</h2>
   <div class="prose">
     <ul>
-      <li><strong>Automatic verification for every valid submission:</strong> Any controller submitted via GitHub Issue or pull request is scored automatically by the reference evaluator and receives a public verified result (cost to 14 decimals, error estimate, first-stage cost, estimation error, and comparison against the standing record).</li>
-      <li><strong>Leaderboard table inclusion:</strong> The leaderboard lists new verified records or ties under the <a href="verification.html#record-rule">record rule</a>, reproductions of unverified published claims, and distinct methods, parameterizations, or controller families (keeping one best entry per method and team per setting; later improvements update your entry).</li>
-      <li><strong>Review &amp; merge:</strong> Valid issue submissions automatically open a pull request adding only <code>submissions/&lt;setting&gt;/&lt;slug&gt;.json</code>. Submissions that beat or tie the standing verified record (dated today, non-duplicate, from an established GitHub account) are checked against the full test and site suite and <strong>auto-merged</strong>; other valid submissions are merged after a quick maintainer check.</li>
+      <li><strong>Every valid controller is scored</strong> automatically and gets a public result: its cost, its error estimate and how it compares with the record.</li>
+      <li><strong>The leaderboard lists</strong> new records and ties under the <a href="verification.html#record-rule">record rule</a>, reproductions of claimed costs, and new methods or kinds of controllers. It keeps one best entry per method and team for each setting; later improvements update your entry.</li>
+      <li><strong>Records and ties are merged automatically</strong> once all checks pass, if they are dated today, are not duplicates and come from an established GitHub account. A maintainer reviews the rest.</li>
     </ul>
   </div>
 </section>
 
 <section id="cli" class="contrib-sec">
-  <h2 class="subhead">GitHub PR &amp; CLI workflow</h2>
+  <h2 class="subhead">Submit by pull request</h2>
   <div class="prose">
-    <p>If you prefer working from the terminal, or are running an autonomous agent with GitHub access, you can open a pull request directly:</p>
+    <p>If you or your agent prefer the terminal, open a pull request directly:</p>
   </div>
   <ol class="steps">
     <li>Fork the repository and add <code>submissions/&lt;setting&gt;/&lt;your-name&gt;.json</code>. Only add or update your submission file; do not edit <code>witsenhausen/</code>, <code>tests/</code>, or commit <code>data/results.json</code>. If an AI model helped, include <code>"ai_assistance"</code>: one sentence naming the model and what it did.</li>

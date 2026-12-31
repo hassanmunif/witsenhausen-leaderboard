@@ -10,7 +10,7 @@ __FIGURE_PROBLEM__
 __FIGURE_PROBLEM_NARROW__
 </div>
   </div>
-  <figcaption class="cap"><b>Signal flow.</b> The first controller \(\gamma_1\) observes the initial state exactly and pays for its action. The second controller \(\gamma_2\) observes only the noisy intermediate state \(y\) and acts for free. The pair is chosen to minimise the expected cost \(\mathbb{E}[k^2 u_1^2 + x_2^2]\).</figcaption>
+  <figcaption class="cap">The first controller sees \(x_0\) but pays to act. The second acts for free but sees only \(y\), a noisy copy of \(x_1\).</figcaption>
 </figure>
 <div class="prose" style="margin-top: 22px">
   <h2 class="subhead" id="definition">Definition</h2>
@@ -24,7 +24,7 @@ __FIGURE_PROBLEM_NARROW__
   <p>together with a pair that attains it.</p>
 
   <h2 class="subhead" id="why-hard">Information structure</h2>
-  <p>The second controller knows neither \(x_0\) nor \(u_1\), so it cannot reconstruct what the first controller knew. Under this <em>non-classical information structure</em> the action \(u_1\) does two jobs at once. It moves the state, which costs \(k^2 u_1^2\), and it shapes \(x_1\) so that \(x_1\) can be recognised through the noise \(w\), which is a form of signalling. If the second controller also saw \(x_0\), standard LQG theory would apply and linear controllers would be optimal.</p>
+  <p>The second controller knows neither \(x_0\) nor \(u_1\), so it cannot reconstruct what the first one knew. This <em>non-classical information structure</em> gives \(u_1\) two jobs at once: it moves the state, which costs \(k^2 u_1^2\), and it shapes \(x_1\) so that it can be recognised through the noise, which is a form of signalling. If the second controller also saw \(x_0\), linear controllers would be optimal.</p>
 
   <h2 class="subhead" id="reduction">Reduction to one function</h2>
   <p>Write \(f(x) = x + \gamma_1(x)\), so that \(x_1 = f(x_0)\). For a fixed \(f\), the second stage is a mean-square estimation problem, and the best \(\gamma_2\) is the conditional mean</p>
@@ -37,7 +37,7 @@ __FIGURE_PROBLEM_NARROW__
   <ul>
     <li>An optimal pair exists for every \(k\) and \(\sigma\), and an optimal \(f\) satisfies \(\mathbb{E}[f(x_0)] = 0\) (Witsenhausen 1968, Theorem 1 and Lemma 9).</li>
     <li>Among linear controllers \(f(x) = \lambda x\) the best cost is \(J_{\mathrm{lin}} = \min_{\lambda}\; k^2\sigma^2(1-\lambda)^2 + \lambda^2\sigma^2/(1+\lambda^2\sigma^2)\). For some parameters a nonlinear \(f\) does strictly better (Theorem 2). At the benchmark, \(J_{\mathrm{lin}} = 0.96\), while the two-point design \(f(x) = \sigma\,\mathrm{sgn}(x)\) costs \(0.4043\).</li>
-    <li>The optimal \(f\) is strictly increasing and has a real-analytic left inverse (Wu and Verdú 2011). A piecewise-linear \(f\) can therefore be exactly optimal only if it is affine. At the benchmark a nonlinear controller already beats the best affine one, so no piecewise-linear \(f\) is exactly optimal there, although quantised and piecewise-linear controllers come arbitrarily close in cost (Saldi, Yüksel and Linder 2017).</li>
+    <li>The optimal \(f\) is strictly increasing and has a real-analytic left inverse (Wu and Verdú 2011). At the benchmark this rules out every piecewise-linear \(f\) as exactly optimal, although such controllers come arbitrarily close in cost (Saldi, Yüksel and Linder 2017).</li>
     <li>Nearly all numerical work uses the benchmark \(k = 0.2\), \(\sigma = 5\). References and further results are listed on the <a href="theory.html">theory page</a>.</li>
   </ul>
 

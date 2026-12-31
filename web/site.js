@@ -1500,9 +1500,11 @@ function renderTheory() {
   });
 }
 /* ---------- clipboard helper (works on every page) ---------- */
+/* btn shows "Copied" for a moment; a function in its place is called instead. */
 function copyText(text, btn, idleLabel) {
   function done() {
     if (!btn) return;
+    if (typeof btn === "function") { btn(); return; }
     btn.textContent = "Copied";
     setTimeout(function () { btn.textContent = idleLabel; }, 1600);
   }
@@ -2145,7 +2147,7 @@ function renderContribute() {
   var ul = clear("targets");
   [
     first,
-    ["A stronger lower bound above $" + bestBDisp + "$ at the benchmark, or an independent audit of an author-checked Lean or claimed interval-arithmetic bound. Parametric bounds are added in ", h("code", { text: "witsenhausen/bounds.py" }), ", and setting-specific or machine-checked bounds in ", h("code", { text: "data/bounds_literature.json" }), "."],
+    ["A lower bound above $" + bestBDisp + "$ at the benchmark, or an independent check of a bound that is only claimed or author-checked (", { href: "#lower-bound", text: "how to submit one" }, ")."],
     ["A controller file that reproduces one of the ", { href: "leaderboard.html", text: "claimed costs on the leaderboard" }, ", or a check showing that a printed cost is wrong, which marks the claim as disputed."],
     ["A new result about the optimum for the ", { href: "theory.html", text: "theory log" }, ", or a correction to an entry."]
   ].forEach(function (parts) { ul.append(h("li", null, rich(parts))); });
@@ -2157,6 +2159,23 @@ document.querySelectorAll("[data-copy-target]").forEach(function (btn) {
   btn.addEventListener("click", function () {
     var target = document.getElementById(id);
     if (target) copyText(target.textContent, btn, idle);
+  });
+});
+
+/* Text that is copied when clicked (the email address on the About page). A small label over it says so. */
+document.querySelectorAll("[data-copy-text]").forEach(function (btn) {
+  var idle = "Click to copy", timer = null, status = h("span", { class: "sr-only", role: "status" });
+  btn.setAttribute("data-tip", idle);
+  btn.setAttribute("aria-label", btn.textContent + ", click to copy");
+  btn.after(status);
+  btn.addEventListener("click", function () {
+    copyText(btn.getAttribute("data-copy-text"), function () {
+      btn.setAttribute("data-tip", "Copied");
+      btn.classList.add("copied");
+      status.textContent = "Copied";
+      clearTimeout(timer);
+      timer = setTimeout(function () { btn.setAttribute("data-tip", idle); btn.classList.remove("copied"); status.textContent = ""; }, 1600);
+    });
   });
 });
 
