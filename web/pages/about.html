@@ -2,26 +2,28 @@
   <h1>About</h1>
 </header>
 <div class="prose">
-  <p>This site is maintained by <a href="https://hassanmunif.github.io/">Hassan Munif</a>, CRAN (UMR 7039), CNRS, Université de Lorraine. It brings together what is known about Witsenhausen’s counterexample: the best controllers found so far, with their costs recomputed by one open evaluator wherever a controller file exists; the proven lower bounds; and results about the optimum.</p>
+  <p>This site is maintained by <a href="https://hassanmunif.github.io/">Hassan Munif</a>, CRAN (UMR 7039), CNRS, Université de Lorraine. It collects what is known about Witsenhausen’s counterexample: the best controllers, with their costs recomputed by one open evaluator whenever a controller file exists; the proven lower bounds; and results about the optimum.</p>
 
   <h2 class="subhead" id="contact">Contact and corrections</h2>
-  <p>If an entry about your work is wrong or incomplete, or a result is missing, write to <a href="mailto:hassan.munif0@gmail.com">hassan.munif0@gmail.com</a> or open an issue on <a href="https://github.com/hassanmunif/witsenhausen-leaderboard/issues">GitHub</a>. Controller files can be sent by email too: a GitHub account is not needed.</p>
+  <p>Is something wrong or missing? Write to <button class="copytext" type="button" data-copy-text="hassan.munif0@gmail.com">hassan.munif0@gmail.com</button> or open an issue on <a href="https://github.com/hassanmunif/witsenhausen-leaderboard/issues">GitHub</a>. You can also send controller files by email, without a GitHub account.</p>
 
-  <h2 class="subhead" id="inclusion">Scope</h2>
+  <h2 class="subhead" id="inclusion">What is listed</h2>
   <ul>
-    <li>Costs printed in papers or preprints for one of the settings on the <a href="leaderboard.html">leaderboard</a>, as printed. They are marked claimed until a controller file reproduces them.</li>
-    <li>Controller files from anyone. Each is scored by the <a href="verification.html">reference evaluator</a> and ranked by its verified cost. An entry made with the help of an AI model says which model and what it did, and is tagged AI-assisted.</li>
-    <li>Lower bounds on \(J^\star\): peer-reviewed parametric bounds computed numerically and rounded down, plus setting-specific bounds from preprints and formal or computer-assisted certificates. Preprint bounds are marked claimed (or Lean (author-checked) when public Lean 4 proof files and author replay records are provided) until peer-reviewed or independently verified here (Lean-verified or numerically verified).</li>
-    <li>Results about the optimum itself, marked peer-reviewed or preprint, on the <a href="theory.html">theory page</a>.</li>
+    <li>Controllers from anyone, scored by the <a href="verification.html">reference evaluator</a> and ranked by their verified cost.</li>
+    <li>Costs printed in papers or preprints, marked claimed until a controller file reproduces them.</li>
+    <li>Lower bounds on \(J^\star\), each with an evidence level, from claimed to Lean-verified.</li>
+    <li>Results about the optimum itself, on the <a href="theory.html">theory page</a>.</li>
   </ul>
+  <p>An entry made with the help of an AI model is tagged AI-assisted and says which model did what.</p>
 
   <h2 class="subhead" id="disputes">Disputed claims</h2>
-  <p>A claimed cost or lower bound is marked disputed only when there is evidence against it (for example, that a printed number is not the cost of the paper’s controller, or a gap in a proof), and that evidence is published in the repository. When a claim is marked disputed, its authors will be contacted and invited to reply, and a reply will be linked from the entry. The mark is removed if a controller file reproduces the printed cost or the proof is repaired.</p>
+  <p>A claim is marked disputed only when there is evidence against it, for example that a printed number is not the cost of the paper’s controller, or a gap in a proof. The evidence is published in the repository. The authors will be contacted and invited to reply, and a reply will be linked from the entry. The mark is removed if a controller file reproduces the cost or the proof is repaired.</p>
 
   <h2 class="subhead" id="interests">Conflict of interest</h2>
-  <p>Several standing records are currently held by controllers submitted by the maintainer, including entries from this site’s reference optimizer (written with Claude Opus 5.5, Anthropic) and a higher-resolution PBPO and L-BFGS optimizer (designed and run with Gemini via Antigravity, Google DeepMind). They are scored by the same evaluator as every other entry, their files are public, and they are tagged AI-assisted. The maintainer is also the first author on the Lean-verified lower-bound preprint <em>Finite Certificates for the Scalar Witsenhausen Problem</em>; its complete Lean 4 proof and reproduction scripts are public.</p>
+  <p>The maintainer also has entries on the leaderboards: controllers from this site’s reference optimizer (written with Claude Opus 5.5, Anthropic) and from a PBPO and L-BFGS optimizer (designed and run with Gemini via Antigravity, Google DeepMind), and the Lean-verified lower bound of <em>Finite Certificates for the Scalar Witsenhausen Problem</em>, as first author. They are scored and checked like every other entry, their files and proofs are public, and AI help is tagged.</p>
 
   <div class="prehead"><h2 class="subhead" id="cite">Citation</h2><button class="btn" type="button" data-copy-target="bibtex">Copy BibTeX</button></div>
+  <p>The leaderboard is archived on Zenodo: <a href="https://doi.org/10.5281/zenodo.25672276">doi.org/10.5281/zenodo.25672276</a>.</p>
   <pre><code id="bibtex">@misc{munif-witsenhausen-leaderboard,
   author = {Hassan Munif},
   title  = {Witsenhausen leaderboard},

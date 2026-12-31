@@ -28,19 +28,22 @@ WEB = ROOT / "web"
 SITE = ROOT / "site"
 
 # One entry per page, in the order of the links in the top bar. The home page has no link of its own:
-# the site title and its logo lead to it. "data" says whether the page needs assets/data.js.
+# the site title and its logo lead to it. "data" says whether the page needs assets/data.js. "menu" lists
+# sections of the page (element id, label) offered in a menu under its link. A page without
+# "nav" is linked from the footer (FOOTER_LINKS).
 PAGES = [
     {"slug": "index", "nav": None, "title": None, "data": True,
      "description": "A verified leaderboard for Witsenhausen's counterexample: the best controllers found so far, "
                     "proven lower bounds, and the history of records."},
-    {"slug": "leaderboard", "nav": "Leaderboard", "title": "Leaderboard", "data": True,
+    {"slug": "leaderboard", "nav": "Leaderboards", "title": "Leaderboards", "data": True,
+     "menu": [("controllers", "Controllers"), ("lower-bounds", "Lower bounds")],
      "description": "Controllers for Witsenhausen's counterexample ranked by cost, and lower bounds ranked by value, each with its evidence level."},
     {"slug": "problem", "nav": "Problem", "title": "The problem", "data": False,
      "description": "The formal statement of Witsenhausen's counterexample, why it is hard, its reduction to a single function, and lower bounds."},
-    {"slug": "verification", "nav": "Verification", "title": "Verification", "data": False,
+    {"slug": "verification", "nav": None, "title": "Verification", "data": False,
      "description": "How the reference evaluator computes the cost of a piecewise-affine controller for Witsenhausen's "
                     "counterexample, and the checks it passes."},
-    {"slug": "history", "nav": "History", "title": "Record history on the benchmark", "data": True,
+    {"slug": "history", "nav": None, "title": "Record history on the benchmark", "data": True,
      "description": "How the best cost on the Witsenhausen benchmark k = 0.2, sigma = 5 has fallen since 1968, claimed in papers and numerically verified."},
     {"slug": "theory", "nav": "Theory", "title": "Theory", "data": True,
      "description": "Results about the optimal controllers for Witsenhausen's counterexample: existence, structure, complexity and bounds."},
@@ -126,14 +129,42 @@ def repo_configured(url: str) -> bool:
     return bool(re.match(r"^https?://", url or "")) and "YOUR-GITHUB-USERNAME" not in url
 
 
+CHEVRON = '<svg class="chev" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M4 6l4 4 4-4"/></svg>'
+
+
+# GitHub's mark (from its Octicons set), for the link to the repository in the top bar.
+GITHUB_MARK = ('<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path fill="currentColor" d="'
+               'M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 '
+               '0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 '
+               '0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 '
+               '1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61'
+               '.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 '
+               '.67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></svg>')
+
+
 def nav_html(current: str) -> str:
     links = []
     for p in PAGES[1:]:
-        if p["slug"] == "contribute":
-            continue  # Contribute is shown as a dedicated action button on the right of the top bar
+        if not p["nav"] or p["slug"] == "contribute":
+            continue  # linked from the footer, or, for Contribute, from the button on the right of the top bar
         here = ' aria-current="page"' if p["slug"] == current else ""
-        links.append(f'<a href="{p["slug"]}.html"{here}>{html.escape(p["nav"])}</a>')
+        chevron = CHEVRON if p.get("menu") else ""  # a link with a menu under it says so
+        link = f'<a href="{p["slug"]}.html"{here}>{html.escape(p["nav"])}{chevron}</a>'
+        if p.get("menu"):
+            items = "".join(f'<a href="{p["slug"]}.html#{i}">{html.escape(label)}</a>' for i, label in p["menu"])
+            link = f'<div class="menu">{link}<div class="submenu">{items}</div></div>'
+        links.append(link)
     return "\n      ".join(links)
+
+
+# The pages linked from the footer of every page, in order. About is in the top bar as well.
+FOOTER_LINKS = [("about", "About"), ("verification", "Verification"), ("history", "Record history")]
+
+
+def footer_links(current: str) -> str:
+    here = ' aria-current="page"'
+    return "".join(f'<a href="{slug}.html"{here if slug == current else ""}>{html.escape(label)}</a>'
+                   for slug, label in FOOTER_LINKS)
 
 
 # The site's mark in the top bar: the staircase of the favicon (web/layout.html). It sits inside the link
@@ -407,7 +438,8 @@ def main():
     repo_link = ""
     if repo_configured(repo):
         footer.append(f'<a href="{html.escape(repo)}" target="_blank" rel="noopener">GitHub repo</a>')
-        repo_link = f'<a class="gh" href="{html.escape(repo)}" target="_blank" rel="noopener">Repository</a>'
+        repo_link = (f'<a class="gh" href="{html.escape(repo)}" target="_blank" rel="noopener" '
+                     f'title="GitHub repository" aria-label="GitHub repository">{GITHUB_MARK}</a>')
     author = site.get("author") or {}
     if author.get("name"):
         name = html.escape(author["name"])
@@ -446,7 +478,7 @@ def main():
             "CONTRIB_LINK": f'<a class="nav-cta" href="contribute.html"{contrib_here}>Contribute</a>',
             "REPO_LINK": repo_link,
             "CONTENT": content.rstrip("\n"),
-            "FOOTER": "".join(footer),
+            "FOOTER": footer_links(slug) + "".join(footer),
             "SCRIPTS": "\n".join(scripts),
         }, "web/layout.html")
         (SITE / f"{slug}.html").write_text(out, encoding="utf-8")

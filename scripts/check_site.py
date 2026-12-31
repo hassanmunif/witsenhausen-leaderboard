@@ -240,11 +240,13 @@ def home(page, data, _):
     out = []
     if "progress-plot" not in page.ids or not any(n.tag == "svg" for n in page.ids["progress-plot"].iter()):
         out.append("#progress-plot has no chart")
-    elif not any(n.tag == "g" and n.has_class("inlegend") for n in page.ids["progress-plot"].iter()):
-        out.append("#progress-plot has no in-figure legend")
+    elif not any(n.tag == "g" and n.has_class("linelabels") for n in page.ids["progress-plot"].iter()):
+        out.append("#progress-plot has no labels on its lines")
+    if len(page.ids["standing"].kids("div") if "standing" in page.ids else []) != 3:
+        out.append("#standing does not show the best controller, the best bound and their gap")
     st = next(s for s in data["settings"] if s["id"] == data["benchmark"])
     claims = [r for r in data["literature"] if r["setting"] == st["id"] and not r.get("verified_by") and not r.get("disputed")]
-    shown, want = len(rows(page, "top-rows")), min(5, len(st["entries"]) + len(claims))
+    shown, want = len(rows(page, "top-rows")), min(4, len(st["entries"]) + len(claims))
     if shown != want:
         out.append(f"#top-rows shows {shown} entries, expected {want}")
     extra_bounds = [b for b in data.get("bounds_literature", []) if b["setting"] == st["id"] and not b.get("disputed")]

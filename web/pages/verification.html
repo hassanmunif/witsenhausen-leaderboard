@@ -2,36 +2,36 @@
   <h1>Verification</h1>
 </header>
 <div class="prose">
-  <p>Papers on this problem computed their costs with their own numerics, from Monte Carlo sampling to grids and quadrature rules. Recent results differ only in the sixth or seventh decimal, so the method matters: one published cost, for example, leaves out the noise beyond five standard deviations, which lowers it by about \(2.5 \times 10^{-5}\), far more than the gaps between recent results (see <a href="__REPO_URL__/blob/main/notes/tseng-tang-2017.md">the check</a>).</p>
-  <p>Here every verified cost is computed the same way: by one open evaluator, from a controller file anyone can download, with an error estimate below \(10^{-13}\).</p>
+  <p>Papers compute their costs in different ways, and recent results differ only in the sixth or seventh decimal, so the method matters. One published cost, for example, leaves out the noise beyond five standard deviations, which lowers it by about \(2.5 \times 10^{-5}\), far more than the gaps between recent results (see <a href="__REPO_URL__/blob/main/notes/tseng-tang-2017.md">the check</a>).</p>
+  <p>Here every verified cost comes from one open evaluator, run on a controller file anyone can download, with an error estimate below \(10^{-13}\).</p>
 </div>
 
 <h2 class="subhead" id="procedure">Procedure</h2>
 <ol class="flow">
   <li>
     <h3>Submission</h3>
-    <p>A JSON file describing \(f\), the map from \(x_0\) to \(x_1\) chosen by the first controller: steps, sloped steps or a table of points. It holds numbers only; no submitted code is ever run.</p>
+    <p>A JSON file describing \(f\), the map from \(x_0\) to \(x_1\): steps, sloped steps or a table of points. It holds numbers only; no submitted code is ever run.</p>
   </li>
   <li>
     <h3>Optimal second controller</h3>
-    <p>For a given \(f\), the best second controller is the conditional mean \(g_f(y) = \mathbb{E}[x_1 \mid y]\). The evaluator always uses it, so a score depends on \(f\) alone: it is the lowest cost any second controller can reach with that \(f\).</p>
+    <p>For a given \(f\), the best second controller is the conditional mean \(g_f(y) = \mathbb{E}[x_1 \mid y]\). The evaluator always uses it, so a score depends on \(f\) alone.</p>
   </li>
   <li>
     <h3>Evaluation</h3>
-    <p>Closed form except for one integral over \(y\), computed at two resolutions; their difference sets the error estimate. No tail is cut before 14 standard deviations. See the <a href="#formulas">formulas</a> below.</p>
+    <p>Exact formulas, except for one integral over \(y\), computed at two resolutions; their difference sets the error estimate. No tail is cut before 14 standard deviations. See the <a href="#formulas">formulas</a> below.</p>
   </li>
   <li>
     <h3>Automatic checks</h3>
-    <p>Every pull request re-scores all controller files and runs the tests, and fails on malformed files or on a claimed cost more than \(10^{-6}\) from the verified one. The site is rebuilt after each merge.</p>
+    <p>Every pull request re-scores all controller files and runs the tests. It fails if a file is malformed or a claimed cost is more than \(10^{-6}\) from the verified one.</p>
   </li>
 </ol>
 <div class="prose">
-  <p id="record-rule"><span class="runin">Record rule.</span> A verified submission sets a new record only if its cost is below the standing record by more than \(10^{-13}\) plus both error estimates. Otherwise it ties, and the record stays with the earlier entry. The \(10^{-13}\) margin is the fixed double-precision floor of the evaluator and will not be lowered further: because an optimal controller is curved rather than piecewise linear, subdividing the same design into more affine pieces lowers the cost indefinitely in tiny steps, so a fixed threshold avoids discretization churn and keeps the rule simple and stable for all contributors.</p>
+  <p id="record-rule"><span class="runin">Record rule.</span> A new record must beat the standing one by more than \(10^{-13}\) plus both error estimates. Otherwise it is a tie, and the earlier entry keeps the record. The margin is the precision floor of the evaluator and will not be lowered: the optimal controller is curved, so cutting a design into more straight pieces can keep lowering its cost in tiny steps, and those should not count as records.</p>
 </div>
 
 <h2 class="subhead" id="reproducibility">Reproducibility</h2>
 <div class="prose">
-  <p>With Python 3 installed, every verified cost on the leaderboard can be recomputed on your own computer:</p>
+  <p>With Python 3 installed, you can recompute every verified cost yourself:</p>
 </div>
 <div class="prehead cmdhead"><span class="cap above">Terminal commands</span><button class="btn" type="button" data-copy-target="repro-cmd">Copy</button></div>
 <pre class="cmd"><code id="repro-cmd">git clone __REPO_URL__
@@ -39,11 +39,11 @@ cd witsenhausen-leaderboard
 pip install -r requirements.txt
 python -m witsenhausen score submissions/k0.20_s5/reference-curved-steps.json</code></pre>
 <div class="prose">
-  <p class="after">The last command prints, as JSON, the cost and error estimate of that file, the curved sloped steps at the benchmark: the same number as on the leaderboard. Any other file in <code>submissions/</code>, or one of your own, is scored the same way.</p>
+  <p class="after">The last command prints the cost and error estimate of one file, the same number as on the leaderboard. Any other file in <code>submissions/</code>, or one of your own, is scored the same way.</p>
 </div>
 
 <h2 class="subhead" id="validation">Validation</h2>
-<p class="cap above" id="table-1">Each check compares the evaluator with a calculation that shares neither <a href="#eq-12">(12)</a> nor its quadrature.</p>
+<p class="cap above" id="table-1">Each check compares the evaluator with an independent calculation, which uses neither its formula <a href="#eq-12">(12)</a> nor its integration.</p>
 <div class="tablewrap"><table class="bt cards" id="checks">
   <thead><tr><th>Controller</th><th>Independent calculation</th><th class="num">Required agreement</th></tr></thead>
   <tbody>

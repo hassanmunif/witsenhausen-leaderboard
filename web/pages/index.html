@@ -1,13 +1,15 @@
 <div class="title">
   <h1>Witsenhausen’s counterexample</h1>
   <p class="subtitle">A verified leaderboard for a decentralized control problem open since 1968</p>
-  <p class="actions"><a class="button primary" href="leaderboard.html#controllers">Controllers</a><a class="button" href="leaderboard.html#lower-bounds">Lower bounds</a><a class="button" href="contribute.html">Submit a controller</a></p>
+  <p class="actions"><a class="button primary" href="leaderboard.html#controllers">Controllers</a><a class="button" href="leaderboard.html#lower-bounds">Lower bounds</a><a class="button" href="contribute.html#submit">Submit a controller</a><a class="button" href="contribute.html#lower-bound">Submit a lower bound</a></p>
+  <p class="suggest">Is a paper missing? <a href="contribute.html#paper">Suggest it →</a></p>
 </div>
 <section class="progress" aria-labelledby="progress-heading">
   <div class="tablehead">
     <h2 class="subhead" id="progress-heading">Closing the gap on \(J^\star(0.2, 5)\)</h2>
     <a href="history.html">Detailed record history →</a>
   </div>
+  <div class="standing" id="standing"></div>
   <figure>
     <div class="chartbox" id="progress-plot"></div>
     <figcaption class="cap" id="progress-cap"></figcaption>
@@ -17,12 +19,12 @@
   <h2 class="subhead" id="news-heading">Recent updates</h2>
   <ul class="news" id="news-list"></ul>
 </section>
-<section class="toplist" aria-labelledby="top-five">
+<section class="toplist" aria-labelledby="top-controllers-heading">
   <div class="tablehead">
-    <h2 class="subhead" id="top-five">Controllers</h2>
+    <h2 class="subhead" id="top-controllers-heading">Controllers</h2>
     <a href="leaderboard.html#controllers">Full controllers leaderboard →</a>
   </div>
-  <p class="cap above">Five lowest upper bounds on \(J^\star(0.2, 5)\).</p>
+  <p class="cap above">Four lowest upper bounds on \(J^\star(0.2, 5)\).</p>
   <div class="tablewrap"><table class="bt stack" id="top-board">
     <thead><tr><th class="num">Rank</th><th>Upper bound</th><th>Evidence level</th><th>Controller \(f\)</th><th>Author</th><th>Date</th></tr></thead>
     <tbody id="top-rows"></tbody>
@@ -33,7 +35,7 @@
     <h2 class="subhead" id="top-bounds-heading">Lower bounds</h2>
     <a href="leaderboard.html#lower-bounds">Full lower-bounds leaderboard →</a>
   </div>
-  <p class="cap above">Strongest lower bounds on \(J^\star(0.2, 5)\).</p>
+  <p class="cap above">Four strongest lower bounds on \(J^\star(0.2, 5)\).</p>
   <div class="tablewrap"><table class="bt stack" id="top-bounds">
     <thead><tr><th class="num">Rank</th><th>Lower bound</th><th>Evidence level</th><th>Name</th><th>Author</th><th>Date</th></tr></thead>
     <tbody id="top-bound-rows"></tbody>
