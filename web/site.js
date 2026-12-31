@@ -139,6 +139,12 @@ function linkOrText(label, url) {
   var href = safeHref(url);
   return href ? h("a", { href: href, rel: "noopener", math: label }) : h("span", { math: label });
 }
+/* "owner/repo", with the folder and short commit when the link names them, for a GitHub link; other links as they are. */
+function repoLabel(url) {
+  var m = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)(?:\/tree\/([^\/]+)(?:\/(.+))?)?\/?$/.exec(url);
+  if (!m) return url;
+  return m[1] + (m[3] ? " (" + m[3] + ")" : "") + (/^[0-9a-f]{40}$/.test(m[2] || "") ? " at " + m[2].slice(0, 7) : "");
+}
 function setting(id) { return D.settings.filter(function (x) { return x.id === id; })[0]; }
 function entry(st, id) { return st.entries.filter(function (e) { return e.id === id; })[0]; }
 function recordOf(st) { return entry(st, st.record_id); }
@@ -604,9 +610,11 @@ function renderProgress() {
     svg.append(s("circle", { class: unvIsLean ? "dot ring-lean" : "dot", cx: cx, cy: cy, r: 3.8, fill: unvIsLean ? cssVar("--page") : colUnv }));
   }
 
-  /* Single clean callout at the 2026 convergence */
+  /* Single clean callout where the bounds meet: best proven lower bound (rounded down) and record cost */
   if (W >= 520) {
-    svg.append(s("text", { class: "lbl", x: X(xEnd) - 8, y: Y(0.1669) - 11, "text-anchor": "end", text: "Dec 2026: 0.1654 to 0.1669" }));
+    var loTxt = (Math.floor(bestL * 1e4) / 1e4).toFixed(4), hiTxt = rec.result.cost.toFixed(4);
+    svg.append(s("text", { class: "lbl", x: X(xEnd) - 8, y: Y(rec.result.cost) - 11, "text-anchor": "end",
+      text: "Dec 2026: " + (loTxt === hiTxt ? "both bounds " + hiTxt : loTxt + " to " + hiTxt) }));
   }
 
   /* In-figure line legend in the open upper-right space */
@@ -1155,12 +1163,6 @@ function boundRow(b, st) {
         b.note ? [h("dt", { text: "Notes" }), h("dd", { math: b.note })] : null,
         h("dt", { text: "Implementation" }), h("dd", null, linkOrText("witsenhausen/bounds.py", "witsenhausen/bounds.py")));
     } else {
-      var artParts = [];
-      if (b.artifacts) artParts.push(mt(b.artifacts));
-      if (b.code_url) {
-        if (artParts.length) artParts.push(" · ");
-        artParts.push(linkOrText(b.code_url, b.code_url));
-      }
       kv = h("dl", { class: "kv", style: "grid-column: 1 / -1" },
         h("dt", { text: "Bound" }), h("dd", { math: b.name }),
         h("dt", { text: "Bound as reported" }), h("dd", { text: b.full_value }),
@@ -1168,11 +1170,12 @@ function boundRow(b, st) {
         h("dt", { text: "Authors" }), h("dd", { text: b.authors }),
         b.ai_assistance ? [h("dt", { text: "AI assistance" }), h("dd", { math: b.ai_assistance })] : null,
         h("dt", { text: "Paper" }), h("dd", null, linkOrText(b.title, b.paper_url || b.url), ". " + b.venue + "."),
-        artParts.length ? [h("dt", { text: "Proof artifacts" }), h("dd", null, artParts)] : null,
+        b.code_url ? [h("dt", { text: /^Lean/.test(b.evidence) ? "Lean proof" : "Code" }), h("dd", null, linkOrText(repoLabel(b.code_url), b.code_url))] : null,
+        b.artifacts ? [h("dt", { text: "Proof artifacts" }), h("dd", { math: b.artifacts })] : null,
         b.assumptions ? [h("dt", { text: "Scope & assumptions" }), h("dd", { math: b.assumptions })] : null,
         b.verification ? [h("dt", { text: "Independent verification" }),
           h("dd", null, b.verification.summary ? [mt(b.verification.summary), " "] : null,
-            "(" + (b.verification.verified_by ? b.verification.verified_by + ", " : "") + b.verification.verified_on + ")"),
+            "(", b.verification.verified_by ? [linkOrText(b.verification.verified_by, b.verification.url), ", "] : null, b.verification.verified_on + ")"),
           b.verification.note ? [h("dt", { text: "Audit note" }), h("dd", null, linkOrText(b.verification.note, b.verification.note))] : null] : null,
         b.disputed ? [h("dt", { text: "Disputed" }), h("dd", null, mt(b.disputed.reason), " (" + b.disputed.date + ")"),
           b.disputed.note ? [h("dt", { text: "Note and scripts" }), h("dd", null, linkOrText(b.disputed.note, b.disputed.note))] : null] : null,

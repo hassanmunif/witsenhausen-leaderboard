@@ -2,6 +2,18 @@
   "note": "Short, reverse-chronological updates shown on the front page (latest four by default). Dates are YYYY-MM-DD. Text may contain inline LaTeX between dollar signs.",
   "entries": [
     {
+      "date": "2026-12-31",
+      "text": "Kaiqing Zhang’s lower bounds for $k = 0.1, 0.2, 0.3, 0.4, 0.5$ ($\\sigma = 5$) are now Lean-verified, after independent Palomar runs. At the benchmark, $J^\\star > 0.166922310095540647682618169$.",
+      "link": "leaderboard.html#lower-bounds",
+      "link_text": "Lower bounds"
+    },
+    {
+      "date": "2026-12-31",
+      "text": "Published what a lower bound needs to be Lean-verified, and a guide to submitting one, with a reference statement to copy.",
+      "link": "contribute.html#lower-bound",
+      "link_text": "Submit a lower bound"
+    },
+    {
       "date": "2026-12-27",
       "text": "Added Kaiqing Zhang’s Lean 4 lower bounds for $k = 0.1, 0.3, 0.4, 0.5$ ($\\sigma = 5$) and introduced the Lean (author-checked) evidence level for public Lean proofs awaiting independent replay.",
       "link": "leaderboard.html#lower-bounds",

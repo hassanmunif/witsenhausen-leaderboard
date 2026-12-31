@@ -159,7 +159,7 @@ site/                built site (generated, not committed: GitHub builds it)
 scripts/             scoring, site build, checks and preview, figure build, baselines, reference optimizer
 scripts/reexamine/   checks behind disputed claims (numpy + scipy)
 scripts/ports/       controllers from papers turned into submission files
-notes/               one note per disputed claim
+notes/               notes on disputed claims and on Lean-verified lower bounds
 ```
 
 ## Licence
