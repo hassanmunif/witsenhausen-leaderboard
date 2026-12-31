@@ -65,10 +65,10 @@ python -m witsenhausen score submissions/k0.20_s5/reference-curved-steps.json</c
   <ul>
     <li><strong>The statement is the right one.</strong> It uses only Mathlib definitions, is short enough to read, and says that \(J^\star(k, \sigma) \ge B\) over all Borel measurable pairs \((f, g)\), for the setting and the value \(B\) listed. The <a href="contribute.html#challenge">reference statement</a> does this; an equivalent one is accepted after a maintainer has checked it.</li>
     <li><strong>Nothing is assumed.</strong> The theorem has no extra hypotheses, and its proof uses only Lean’s standard axioms: <code>propext</code>, <code>Classical.choice</code> and <code>Quot.sound</code>.</li>
-    <li><strong>Someone other than the authors has replayed it.</strong> The usual route is the <a href="https://palomar-registry.org/how-to-submit">Palomar registry</a>, which builds a fixed commit, compares the proved theorem with the statement, and checks the proof with Lean’s kernel and a second, independent one.</li>
+    <li><strong>Someone other than the authors has replayed it.</strong> The usual route is a full verification run by <a href="https://palomar-registry.org/how-to-submit">Palomar</a>, which builds a fixed commit, compares the proved theorem with the statement, and checks the proof with Lean’s kernel and a second, independent one. A public run that passed is enough. Registration in Palomar, which adds a review of how the result is described, is encouraged but not required.</li>
   </ul>
   <p>Palomar checks that the proof matches its statement; whether that statement is the bound listed here is checked by a maintainer of this site. Until both are done, a bound with public Lean files stays <span class="ev lean-author">Lean (author-checked)</span>. So does a proof that needs an extra hypothesis, for example that an optimal pair exists.</p>
-  <p>The maintainer’s own bound, \(0.165435159591612\) at the benchmark, was marked Lean-verified before this rule was written. It rests on the maintainer’s own build, and a Palomar check is in preparation.</p>
+  <p>The maintainer’s own bound, \(0.165435159591612\) at the benchmark, follows the same rule: it passed <a href="https://github.com/PalomarRegistry/PalomarSubmission/actions/runs/52602369841">Palomar’s full verification</a> on 29 December 2026.</p>
   <p>To submit a bound, see <a href="contribute.html#lower-bound">Submit a lower bound</a>.</p>
 </div>
 
