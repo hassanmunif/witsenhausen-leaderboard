@@ -78,7 +78,8 @@ pre, code, .katex, svg { -webkit-text-stroke: 0; }
 .brand .logo path { fill: none; stroke: #eb6834; stroke-width: 3; stroke-linecap: round; }
 /* the dark page has the tile's own colour, so the tile gets a lighter fill and an outline */
 :root[data-theme="dark"] .brand .logo .tile { fill: var(--band); stroke: var(--rule); stroke-width: 2; }
-.top nav { display: flex; gap: 4px 14px; flex-wrap: nowrap; }
+/* the title is on the left; the links and the buttons are together on the right */
+.top nav { display: flex; gap: 4px 28px; flex-wrap: nowrap; margin-left: auto; }
 .top nav a { color: var(--ink-2); text-underline-offset: 6px; white-space: nowrap; }
 .top nav a[aria-current="page"] { color: var(--ink); text-decoration: underline; text-decoration-thickness: 1.5px; }
 /* the menu under a link of the top bar: opens under the pointer, or when the keyboard reaches the link */
@@ -93,7 +94,7 @@ pre, code, .katex, svg { -webkit-text-stroke: 0; }
 .top .submenu a:hover { background: var(--band); color: var(--ink); text-decoration: none; }
 .menu:hover > .submenu { visibility: visible; }
 .menu:has(:focus-visible) > .submenu { visibility: visible; }
-.top .tools { margin-left: auto; display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+.top .tools { margin-left: 14px; display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
 .top .gh { display: inline-flex; color: var(--ink); }
 .top .gh:hover { color: var(--link); }
 .top .gh svg { width: 22px; height: 22px; }
@@ -403,7 +404,7 @@ svg.chart g.pt:focus .dot.ring, svg.chart g.pt:hover .dot.ring { stroke: var(--i
 
 @media (max-width: 1060px) {
   .top .wrap { gap: 8px 12px; font-size: 0.93rem; }
-  .top nav { gap: 4px 11px; }
+  .top nav { gap: 4px 20px; }
   .top .tools { gap: 8px; }
   .nav-cta { padding: 2px 10px 3px; font-size: 0.88rem; }
 }
@@ -411,8 +412,8 @@ svg.chart g.pt:focus .dot.ring, svg.chart g.pt:hover .dot.ring { stroke: var(--i
   body { font-size: 17px; }
   .top .wrap { flex-wrap: wrap; font-size: 1rem; }
   .top .brand { order: 1; }
-  .top .tools { order: 2; }
-  .top nav { order: 3; width: 100%; flex-wrap: wrap; gap: 4px 14px; }
+  .top .tools { order: 2; margin-left: auto; }
+  .top nav { order: 3; width: 100%; flex-wrap: wrap; gap: 4px 22px; margin-left: 0; }
   .figgrid, .detailgrid, .two, .submit-grid { grid-template-columns: minmax(0, 1fr); }
   .theory li { grid-template-columns: 48px minmax(0, 1fr); }
   .theory .kind { grid-column: 2; text-align: left; }

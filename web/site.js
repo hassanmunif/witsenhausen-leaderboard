@@ -1323,11 +1323,12 @@ function historyChart(box, pts, o) {
   o.xTicks.forEach(function (t) { ax.append(s("text", { x: X(t), y: m.t + ih + 18, "text-anchor": "middle", text: String(t) })); });
   yt.ticks.forEach(function (t) { ax.append(s("text", { x: m.l - 7, y: Y(t) + 4.5, "text-anchor": "end", text: tickLabel(t, yt.step) })); });
   svg.append(ax);
-  /* reference lines, such as the strongest proven lower bound: dashed, labelled at the right */
+  /* reference lines, such as the strongest proven lower bound: dashed, labelled at the right, below the line
+     because the costs are above it */
   (o.refs || []).forEach(function (r) {
     if (!(r.y >= o.y[0] && r.y <= o.y[1])) return;
     svg.append(s("line", { class: "refline", x1: m.l, x2: m.l + iw, y1: Y(r.y), y2: Y(r.y) }));
-    svg.append(s("text", { class: "lbl", x: m.l + iw - 4, y: Y(r.y) - 6, "text-anchor": "end", text: r.label }));
+    svg.append(s("text", { class: "lbl", x: m.l + iw - 4, y: Y(r.y) + 21, "text-anchor": "end", text: r.label }));
   });
   var clipId = "hc" + Math.random().toString(36).slice(2);
   svg.append(s("clipPath", { id: clipId }, s("rect", { x: m.l, y: m.t - 6, width: iw, height: ih + 12 })));
@@ -1358,8 +1359,9 @@ function historyChart(box, pts, o) {
     var kind = { reported: "claimed", disputed: "claimed, disputed", verified: "numerically verified" }[p.kind];
     var pos = W >= 420 ? o.label(p) : null;
     if (pos) {
-      var right = pos.charAt(1) === "r", above = pos.charAt(0) === "a";
-      svg.append(s("text", { class: "lbl", x: X(p.x) + (right ? 11 : -11), y: Y(p.y) + (above ? -8 : 20), "text-anchor": right ? "start" : "end", text: p.short }));
+      /* a, m or b: above, level with or below the dot; l or r: to its left or right */
+      var right = pos.charAt(1) === "r", dy = { a: -8, m: 4.5, b: 20 }[pos.charAt(0)];
+      svg.append(s("text", { class: "lbl", x: X(p.x) + (right ? 11 : -11), y: Y(p.y) + dy, "text-anchor": right ? "start" : "end", text: p.short }));
     }
     var g = s("g", { class: "pt", tabindex: 0, "aria-label": plain(p.label) + ", " + p.year + ": " + p.value + " (" + kind + ")" });
     g.append(s("circle", { class: "hit", cx: X(p.x), cy: Y(p.y), r: 12 }));
@@ -1424,7 +1426,7 @@ function renderHistoryCharts() {
   var loTxt = zb[0].toFixed(5), hiTxt = zb[1].toFixed(5);
   var rangeEl = document.getElementById("hist-range");
   if (rangeEl) { rangeEl.textContent = ""; rangeEl.append(tex(loTxt + " \\le J \\le " + hiTxt)); }
-  var place = { "mehmetoglu-2014": "bl", "tseng-tang-2017": "br" };
+  var place = { "mehmetoglu-2014": "bl", "tseng-tang-2017": "mr" };
   historyChart(clear("hist-zoom"), HIST, { x: [2000, yMax], y: zb, xTicks: yearTicks(2000, yMax - 1, 5),
     aria: "Benchmark costs since 2001 between " + fmtAxisBound(zb[0]) + " and " + fmtAxisBound(zb[1]),
     label: function (p) { return p.kind !== "verified" ? (place[p.id] || "ar") : (p.id === st.record_id ? "al" : null); } });
