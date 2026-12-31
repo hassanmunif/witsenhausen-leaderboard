@@ -29,7 +29,8 @@ SITE = ROOT / "site"
 
 # One entry per page, in the order of the links in the top bar. The home page has no link of its own:
 # the site title and its logo lead to it. "data" says whether the page needs assets/data.js. "menu" lists
-# sections of the page (element id, label) offered in a menu under its link.
+# sections of the page (element id, label) offered in a menu under its link. A page with "footer" instead of "nav"
+# is linked from the footer of every page, under that label.
 PAGES = [
     {"slug": "index", "nav": None, "title": None, "data": True,
      "description": "A verified leaderboard for Witsenhausen's counterexample: the best controllers found so far, "
@@ -39,10 +40,10 @@ PAGES = [
      "description": "Controllers for Witsenhausen's counterexample ranked by cost, and lower bounds ranked by value, each with its evidence level."},
     {"slug": "problem", "nav": "Problem", "title": "The problem", "data": False,
      "description": "The formal statement of Witsenhausen's counterexample, why it is hard, its reduction to a single function, and lower bounds."},
-    {"slug": "verification", "nav": "Verification", "title": "Verification", "data": False,
+    {"slug": "verification", "nav": None, "footer": "Verification", "title": "Verification", "data": False,
      "description": "How the reference evaluator computes the cost of a piecewise-affine controller for Witsenhausen's "
                     "counterexample, and the checks it passes."},
-    {"slug": "history", "nav": "History", "title": "Record history on the benchmark", "data": True,
+    {"slug": "history", "nav": None, "footer": "Record history", "title": "Record history on the benchmark", "data": True,
      "description": "How the best cost on the Witsenhausen benchmark k = 0.2, sigma = 5 has fallen since 1968, claimed in papers and numerically verified."},
     {"slug": "theory", "nav": "Theory", "title": "Theory", "data": True,
      "description": "Results about the optimal controllers for Witsenhausen's counterexample: existence, structure, complexity and bounds."},
@@ -144,8 +145,8 @@ GITHUB_MARK = ('<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><p
 def nav_html(current: str) -> str:
     links = []
     for p in PAGES[1:]:
-        if p["slug"] == "contribute":
-            continue  # Contribute is shown as a dedicated action button on the right of the top bar
+        if not p["nav"] or p["slug"] == "contribute":
+            continue  # linked from the footer, or, for Contribute, from the button on the right of the top bar
         here = ' aria-current="page"' if p["slug"] == current else ""
         chevron = CHEVRON if p.get("menu") else ""  # a link with a menu under it says so
         link = f'<a href="{p["slug"]}.html"{here}>{html.escape(p["nav"])}{chevron}</a>'
@@ -154,6 +155,12 @@ def nav_html(current: str) -> str:
             link = f'<div class="menu">{link}<div class="submenu">{items}</div></div>'
         links.append(link)
     return "\n      ".join(links)
+
+
+def footer_links(current: str) -> str:
+    here = ' aria-current="page"'
+    return "".join(f'<a href="{p["slug"]}.html"{here if p["slug"] == current else ""}>{html.escape(p["footer"])}</a>'
+                   for p in PAGES if p.get("footer"))
 
 
 # The site's mark in the top bar: the staircase of the favicon (web/layout.html). It sits inside the link
@@ -467,7 +474,7 @@ def main():
             "CONTRIB_LINK": f'<a class="nav-cta" href="contribute.html"{contrib_here}>Contribute</a>',
             "REPO_LINK": repo_link,
             "CONTENT": content.rstrip("\n"),
-            "FOOTER": "".join(footer),
+            "FOOTER": footer_links(slug) + "".join(footer),
             "SCRIPTS": "\n".join(scripts),
         }, "web/layout.html")
         (SITE / f"{slug}.html").write_text(out, encoding="utf-8")

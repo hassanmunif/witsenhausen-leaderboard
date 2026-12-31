@@ -64,7 +64,7 @@ pre, code, .katex, svg { -webkit-text-stroke: 0; }
 .runin { font-weight: 700; }
 .nowrap { white-space: nowrap; }
 
-/* ---------- top bar: site title and one link per page ---------- */
+/* ---------- top bar: site title and the links to the main pages ---------- */
 .skip { position: absolute; left: -9999px; top: 8px; z-index: 10; background: var(--page); padding: 4px 10px; border: 1px solid var(--rule); }
 .skip:focus { left: 12px; }
 .top { border-bottom: 1px solid var(--rule); }
@@ -367,6 +367,7 @@ pre code { font-size: 1em; }
 
 footer { border-top: 1px solid var(--rule); margin-top: 44px; padding: 20px 0 40px; font-size: 0.92rem; }
 footer .wrap { display: flex; gap: 6px 28px; flex-wrap: wrap; }
+footer a[aria-current="page"] { color: var(--ink); text-decoration: underline; text-underline-offset: 4px; }
 
 /* charts */
 .chartbox { position: relative; }
