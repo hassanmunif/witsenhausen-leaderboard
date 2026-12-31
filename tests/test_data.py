@@ -119,6 +119,8 @@ def test_bounds_literature_rows_are_complete():
         if ver is not None:
             if ver.get("note"):
                 assert (ROOT / ver["note"]).exists(), f"{b['id']}: verification note {ver['note']} does not exist"
+            if ver.get("url") is not None:
+                assert str(ver["url"]).startswith("https://"), f"{b['id']}: verification.url {ver['url']!r}"
 
 
 def test_ai_assistance_is_a_sentence_when_given():

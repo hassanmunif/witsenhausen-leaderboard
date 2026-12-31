@@ -1174,7 +1174,7 @@ function boundRow(b, st) {
         b.assumptions ? [h("dt", { text: "Scope & assumptions" }), h("dd", { math: b.assumptions })] : null,
         b.verification ? [h("dt", { text: "Independent verification" }),
           h("dd", null, b.verification.summary ? [mt(b.verification.summary), " "] : null,
-            "(" + (b.verification.verified_by ? b.verification.verified_by + ", " : "") + b.verification.verified_on + ")"),
+            "(", b.verification.verified_by ? [linkOrText(b.verification.verified_by, b.verification.url), ", "] : null, b.verification.verified_on + ")"),
           b.verification.note ? [h("dt", { text: "Audit note" }), h("dd", null, linkOrText(b.verification.note, b.verification.note))] : null] : null,
         b.disputed ? [h("dt", { text: "Disputed" }), h("dd", null, mt(b.disputed.reason), " (" + b.disputed.date + ")"),
           b.disputed.note ? [h("dt", { text: "Note and scripts" }), h("dd", null, linkOrText(b.disputed.note, b.disputed.note))] : null] : null,
