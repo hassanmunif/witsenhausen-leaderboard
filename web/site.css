@@ -94,7 +94,9 @@ pre, code, .katex, svg { -webkit-text-stroke: 0; }
 .menu:hover > .submenu { visibility: visible; }
 .menu:has(:focus-visible) > .submenu { visibility: visible; }
 .top .tools { margin-left: auto; display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
-.top .gh { white-space: nowrap; }
+.top .gh { display: inline-flex; color: var(--ink); }
+.top .gh:hover { color: var(--link); }
+.top .gh svg { width: 22px; height: 22px; }
 .nav-cta { display: inline-block; padding: 2px 12px 3px; border: 1px solid #1b3f8f; border-radius: 10px;
   background: #1b3f8f; color: #ffffff; font-weight: 700; font-size: 0.9rem; line-height: 1.35;
   white-space: nowrap; -webkit-text-stroke: 0; }
@@ -293,8 +295,8 @@ table.mini th { font-weight: 400; border-bottom: 1px solid var(--ink); }
 .theory { list-style: none; margin: 0; padding: 0; border-top: 1.7px solid var(--ink); border-bottom: 1.7px solid var(--ink); }
 .theory li { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; gap: 4px 18px; padding: 11px 4px; }
 .theory li + li { border-top: 1px solid var(--rule); }
-.theory .cite { color: var(--muted); font-size: 0.92rem; margin-top: 2px; }
-.theory .kind { font-size: 0.92rem; color: var(--ink-2); text-align: right; }
+.theory .cite { font-size: 0.92rem; margin-top: 2px; }
+.theory .kind { font-size: 0.92rem; text-align: right; }
 
 /* contribute */
 .jump { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 4px 0 12px; padding: 10px 0; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); font-size: 0.95rem; }
@@ -363,7 +365,7 @@ pre code { font-size: 1em; }
 .btn[disabled]:hover { border-color: var(--rule); }
 .sub-hint { margin-top: 10px; font-size: 0.88rem; }
 
-footer { border-top: 1px solid var(--rule); margin-top: 44px; padding: 20px 0 40px; color: var(--muted); font-size: 0.92rem; }
+footer { border-top: 1px solid var(--rule); margin-top: 44px; padding: 20px 0 40px; font-size: 0.92rem; }
 footer .wrap { display: flex; gap: 6px 28px; flex-wrap: wrap; }
 
 /* charts */
