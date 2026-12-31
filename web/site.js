@@ -139,6 +139,12 @@ function linkOrText(label, url) {
   var href = safeHref(url);
   return href ? h("a", { href: href, rel: "noopener", math: label }) : h("span", { math: label });
 }
+/* "owner/repo", with the folder and short commit when the link names them, for a GitHub link; other links as they are. */
+function repoLabel(url) {
+  var m = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)(?:\/tree\/([^\/]+)(?:\/(.+))?)?\/?$/.exec(url);
+  if (!m) return url;
+  return m[1] + (m[3] ? " (" + m[3] + ")" : "") + (/^[0-9a-f]{40}$/.test(m[2] || "") ? " at " + m[2].slice(0, 7) : "");
+}
 function setting(id) { return D.settings.filter(function (x) { return x.id === id; })[0]; }
 function entry(st, id) { return st.entries.filter(function (e) { return e.id === id; })[0]; }
 function recordOf(st) { return entry(st, st.record_id); }
@@ -1157,12 +1163,6 @@ function boundRow(b, st) {
         b.note ? [h("dt", { text: "Notes" }), h("dd", { math: b.note })] : null,
         h("dt", { text: "Implementation" }), h("dd", null, linkOrText("witsenhausen/bounds.py", "witsenhausen/bounds.py")));
     } else {
-      var artParts = [];
-      if (b.artifacts) artParts.push(mt(b.artifacts));
-      if (b.code_url) {
-        if (artParts.length) artParts.push(" · ");
-        artParts.push(linkOrText(b.code_url, b.code_url));
-      }
       kv = h("dl", { class: "kv", style: "grid-column: 1 / -1" },
         h("dt", { text: "Bound" }), h("dd", { math: b.name }),
         h("dt", { text: "Bound as reported" }), h("dd", { text: b.full_value }),
@@ -1170,7 +1170,8 @@ function boundRow(b, st) {
         h("dt", { text: "Authors" }), h("dd", { text: b.authors }),
         b.ai_assistance ? [h("dt", { text: "AI assistance" }), h("dd", { math: b.ai_assistance })] : null,
         h("dt", { text: "Paper" }), h("dd", null, linkOrText(b.title, b.paper_url || b.url), ". " + b.venue + "."),
-        artParts.length ? [h("dt", { text: "Proof artifacts" }), h("dd", null, artParts)] : null,
+        b.code_url ? [h("dt", { text: /^Lean/.test(b.evidence) ? "Lean proof" : "Code" }), h("dd", null, linkOrText(repoLabel(b.code_url), b.code_url))] : null,
+        b.artifacts ? [h("dt", { text: "Proof artifacts" }), h("dd", { math: b.artifacts })] : null,
         b.assumptions ? [h("dt", { text: "Scope & assumptions" }), h("dd", { math: b.assumptions })] : null,
         b.verification ? [h("dt", { text: "Independent verification" }),
           h("dd", null, b.verification.summary ? [mt(b.verification.summary), " "] : null,
