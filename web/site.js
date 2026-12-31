@@ -604,9 +604,11 @@ function renderProgress() {
     svg.append(s("circle", { class: unvIsLean ? "dot ring-lean" : "dot", cx: cx, cy: cy, r: 3.8, fill: unvIsLean ? cssVar("--page") : colUnv }));
   }
 
-  /* Single clean callout at the 2026 convergence */
+  /* Single clean callout where the bounds meet: best proven lower bound (rounded down) and record cost */
   if (W >= 520) {
-    svg.append(s("text", { class: "lbl", x: X(xEnd) - 8, y: Y(0.1669) - 11, "text-anchor": "end", text: "Dec 2026: 0.1654 to 0.1669" }));
+    var loTxt = (Math.floor(bestL * 1e4) / 1e4).toFixed(4), hiTxt = rec.result.cost.toFixed(4);
+    svg.append(s("text", { class: "lbl", x: X(xEnd) - 8, y: Y(rec.result.cost) - 11, "text-anchor": "end",
+      text: "Dec 2026: " + (loTxt === hiTxt ? "both bounds " + hiTxt : loTxt + " to " + hiTxt) }));
   }
 
   /* In-figure line legend in the open upper-right space */
