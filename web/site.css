@@ -80,7 +80,7 @@ pre, code, .katex, svg { -webkit-text-stroke: 0; }
 :root[data-theme="dark"] .brand .logo .tile { fill: var(--band); stroke: var(--rule); stroke-width: 2; }
 /* the title is on the left; the links and the buttons are together on the right */
 .top nav { display: flex; gap: 4px 28px; flex-wrap: nowrap; margin-left: auto; }
-.top nav a { color: var(--ink-2); text-underline-offset: 6px; white-space: nowrap; }
+.top nav a { color: var(--ink); text-underline-offset: 6px; white-space: nowrap; }
 .top nav a[aria-current="page"] { color: var(--ink); text-decoration: underline; text-decoration-thickness: 1.5px; }
 /* the menu under a link of the top bar: opens under the pointer, or when the keyboard reaches the link */
 .menu { position: relative; }
@@ -211,6 +211,8 @@ figure { margin: 0; }
 .scorebar b { color: var(--ink); font-weight: 700; }
 .tablehead { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 24px; margin: 36px 0 8px; }
 .tablehead h2.subhead { margin: 0; }
+/* a heading of the home page that opens its leaderboard */
+.tablehead h2.subhead a { color: inherit; }
 /* the heading of a leaderboard folds it away and opens it again */
 .fold { display: inline-flex; align-items: center; gap: 6px; margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; -webkit-text-stroke: 0; }
 .fold:hover { color: var(--link); }
