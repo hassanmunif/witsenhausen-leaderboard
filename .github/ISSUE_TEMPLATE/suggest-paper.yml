@@ -1,0 +1,33 @@
+name: Suggest a paper
+description: Point to a paper or preprint that the leaderboard or the theory page should list.
+title: "[Paper] "
+body:
+  - type: input
+    id: link
+    attributes:
+      label: Link
+      description: DOI, arXiv or publisher page.
+      placeholder: https://arxiv.org/abs/...
+    validations:
+      required: true
+
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What does it contain?
+      multiple: true
+      options:
+        - A controller or its cost
+        - A lower bound
+        - A result about the optimum
+        - Something else
+    validations:
+      required: true
+
+  - type: textarea
+    id: details
+    attributes:
+      label: Details (optional)
+      description: The value and its setting (k, sigma), where it is in the paper, and any public code or Lean proof.
+    validations:
+      required: false

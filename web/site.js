@@ -437,9 +437,32 @@ function secondControllerPlot(box, e, sigma, opts) {
 function boundYearX(b) {
   return /^\d{4}-\d{2}-\d{2}$/.test(b.date) ? dateToYear(b.date) : (+b.year) + 0.15;
 }
+/* The best verified cost, the best proven lower bound and how close they are, above the plot. */
+function renderStanding() {
+  var st = setting(D.benchmark), rec = recordOf(st), b = bestVerifiedBound(st), v = b.verification;
+  var lo = shortCost(b.value_rounded_down), hi = shortCost(rec.result.cost), same = 0;
+  while (same < hi.length && lo.charAt(same) === hi.charAt(same)) same++;
+  same = Math.max(0, same - 2);  /* decimals, without the leading "0." */
+  function cell(label, value, href, title, by) {
+    return h("div", null, h("p", { class: "label", text: label }),
+      h("p", { class: "value", title: title }, href ? h("a", { href: href, text: value }) : value), h("p", { class: "by" }, by));
+  }
+  var at = "leaderboard.html#" + st.id + "/";
+  add(clear("standing"), [
+    cell("Best controller", hi, at + encodeEntryPath(rec.id), "J(f) = " + fmtCost(rec.result.cost) + " ± " + errPlain(rec.result.error_estimate),
+      [shortAuthors(rec.authors || []), h("br"), evidenceTag("Numerically verified")]),
+    cell("Best proven lower bound", b.display, at + encodeEntryPath("bound/" + b.id), b.full_value,
+      [shortAuthors(b.authors), h("br"), evidenceTag(b.evidence, null, true), v && v.url ? [" (", linkOrText(v.verified_by, v.url), ")"] : null]),
+    same >= 4 ? cell("Agreement", same + " decimals", null, null, "The lowest possible cost lies between the two.")
+      : cell("Gap", num(rec.result.cost - b.value_rounded_down, 4), null, null, "The lowest possible cost lies between the two.")]);
+}
+function monthYear(date) {
+  var p = String(date).split("-");
+  return p.length < 2 ? p[0] : ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][+p[1] - 1] + " " + p[0];
+}
 function renderProgress() {
   var box = clear("progress-plot");
-  var st = setting(D.benchmark), rec = recordOf(st), lin = entry(st, "affine-optimal");
+  var st = setting(D.benchmark), rec = recordOf(st);
   var bestB = bestVerifiedBound(st), bestClB = bestUnverifiedBound(st);
 
   /* Upper-bound milestone frontier from all verified entries + non-disputed published claims. */
@@ -477,10 +500,13 @@ function renderProgress() {
   var x0 = 1966, xEnd = Math.max(ubFront[ubFront.length - 1].x, lbFront[lbFront.length - 1].x, bestClB ? boundYearX(bestClB) : 2026);
   var x1 = Math.ceil(xEnd) + 2;
 
-  var W = fitWidth(box, 1060), H = Math.round(290 * Math.max(0.86, Math.min(1, W / 800)));
+  /* The best linear cost, 0.96, is far above everything since: the axis stops above the first nonlinear design,
+     and the line of upper bounds comes in from the top. */
+  var yTop = ubFront.length > 1 ? Math.ceil((ubFront[1].y + 0.06) * 20) / 20 : 1;
+  var W = fitWidth(box, 1060), H = Math.round(300 * Math.max(0.86, Math.min(1, W / 800)));
   var m = { t: 26, r: 52, b: 30, l: 48 }, iw = W - m.l - m.r, ih = H - m.t - m.b;
   var X = function (x) { return m.l + (x - x0) / (x1 - x0) * iw; };
-  var Y = function (y) { return m.t + ih - y * ih; };
+  var Y = function (y) { return m.t + ih - Math.min(y / yTop, 1.04) * ih; };
   var ink = cssVar("--ink");
 
   var plot = h("div", { class: "plot" });
@@ -494,19 +520,17 @@ function renderProgress() {
     s("marker", { id: mkId, viewBox: "0 0 10 10", refX: 8, refY: 5, markerWidth: 6.5, markerHeight: 6.5, orient: "auto" },
       s("path", { d: "M 0 1.5 L 9 5 L 0 8.5 z", fill: ink }))));
 
-  /* Light horizontal gridlines (skip 0.0 on the axis and 1.0 near best linear 0.96) */
+  /* Light horizontal gridlines (skip 0.0 on the axis) */
+  var yt = niceTicks(0, yTop, 5).ticks;
   var grid = s("g", { class: "grid" });
-  [0.2, 0.4, 0.6, 0.8].forEach(function (t) {
+  yt.filter(function (t) { return t > 0; }).forEach(function (t) {
     var gl = s("line", { x1: m.l, x2: m.l + iw, y1: Y(t), y2: Y(t) });
     gl.style.opacity = "0.55";
     grid.append(gl);
   });
   svg.append(grid);
 
-  /* Best linear reference line */
-  var linY = lin ? lin.result.cost : 0.96;
-  svg.append(s("line", { class: "refline", x1: m.l, x2: m.l + iw, y1: Y(linY), y2: Y(linY) }));
-  svg.append(s("text", { class: "lbl", x: X(1969.5), y: Y(linY) - 6, "text-anchor": "start", text: "best linear " + linY.toFixed(2) }));
+  var lin = entry(st, "affine-optimal");
 
   /* Helper to sample a step frontier at any year t */
   function stepAt(pts, t) {
@@ -558,7 +582,7 @@ function renderProgress() {
     ax.append(s("line", { x1: X(yr), x2: X(yr), y1: m.t + ih, y2: m.t + ih + 4 }));
     ax.append(s("text", { x: X(yr), y: m.t + ih + 19, "text-anchor": "middle", text: String(yr) }));
   });
-  [0, 0.2, 0.4, 0.6, 0.8, 1.0].forEach(function (t) {
+  yt.forEach(function (t) {
     ax.append(s("line", { x1: m.l - 4, x2: m.l, y1: Y(t), y2: Y(t) }));
     ax.append(s("text", { x: m.l - 9, y: Y(t) + 4.5, "text-anchor": "end", text: t.toFixed(1) }));
   });
@@ -593,6 +617,7 @@ function renderProgress() {
     if (idx === 0 || idx === ubFront.length - 1) return true;
     return Math.abs(ubFront[idx - 1].y - p.y) >= 0.015;
   });
+  ubDots = ubDots.filter(function (p) { return p.y <= yTop; });
   ubDots.forEach(function (p) {
     svg.append(s("circle", { class: "dot", cx: X(p.x), cy: Y(p.y), r: 3.8, fill: colU }));
   });
@@ -610,39 +635,35 @@ function renderProgress() {
     svg.append(s("circle", { class: unvIsLean ? "dot ring-lean" : "dot", cx: cx, cy: cy, r: 3.8, fill: unvIsLean ? cssVar("--page") : colUnv }));
   }
 
+  /* What each line is, written on it, and who found each better controller */
+  var labels = s("g", { class: "linelabels" }), wide = W >= 720;
+  function put(x, y, text, color, anchor, bold, shaded) {
+    var t = s("text", { class: shaded ? "lbl shaded" : "lbl", x: x, y: y, "text-anchor": anchor || "start", text: text });
+    if (color) t.style.fill = color;
+    if (bold) t.style.fontWeight = "700";
+    labels.append(t);
+  }
+  var xIn = X(ubFront[0].x) + 12, first = ubDots[0], lbLast = lbFront[lbFront.length - 1];
+  if (lin) put(xIn, m.t + 2, (wide ? "best linear controller: " : "best linear: ") + lin.result.cost.toFixed(2) + " ↑");
+  put(xIn, Y(first.y) + (wide ? 20 : 38), "Best controller", colU, "start", true, true);
+  put(xIn, Y(lbFront[0].y) - 9, wide ? "Best proven lower bound" : "Proven lower bound", lbFront[0].evidence === "Lean-verified" ? colLean : colPeer, "start", true, true);
+  if (wide) {
+    ubDots.slice(0, -1).forEach(function (p, i) {
+      var close = i > 0 && X(p.x) - X(ubDots[i - 1].x) < 120;  /* then its label goes below the line */
+      put(X(p.x) + (i ? 8 : 12), Y(p.y) + (close ? 20 : -9), p.label + ", " + p.date, null, "start", false, close);
+    });
+  }
+  if (lbLast.evidence === "Lean-verified" && lbFront.length > 1) {
+    put(X(lbLast.x) - 10, Y(lbLast.y * (wide ? 0.45 : 0.62)), "Lean-verified" + (wide ? " lower bounds" : "") + ", " + monthYear(lbLast.date), colLean, "end", true, true);
+  }
+  svg.append(labels);
+
   /* Single clean callout where the bounds meet: best proven lower bound (rounded down) and record cost */
   if (W >= 520) {
     var loTxt = (Math.floor(bestL * 1e4) / 1e4).toFixed(4), hiTxt = rec.result.cost.toFixed(4);
     svg.append(s("text", { class: "lbl", x: X(xEnd) - 8, y: Y(rec.result.cost) - 11, "text-anchor": "end",
-      text: "Dec 2026: " + (loTxt === hiTxt ? "both bounds " + hiTxt : loTxt + " to " + hiTxt) }));
+      text: monthYear(lbLast.date > rec.date ? lbLast.date : rec.date) + ": " + (loTxt === hiTxt ? "both bounds " + hiTxt : loTxt + " to " + hiTxt) }));
   }
-
-  /* In-figure line legend in the open upper-right space */
-  var legItems = [
-    { color: colU, dashed: false, label: "Upper bound (controllers)" },
-    { color: colPeer, dashed: false, label: "Peer-reviewed lower bound" }
-  ];
-  if (lbFront.some(function (p) { return p.evidence === "Lean-verified"; })) {
-    legItems.push({ color: colLean, dashed: false, label: "Lean-verified lower bound" });
-  }
-  if (hasClaim) {
-    legItems.push({ color: colUnv, dashed: true, label: bestClB.evidence === "Lean (author-checked)" ? "Lean (author-checked) bound" : "Claimed lower bound" });
-  }
-  var rowH = 19, padX = 11, padY = 9, sw = 24;
-  var legW = W < 520 ? 204 : 224, legH = padY * 2 + legItems.length * rowH - 4;
-  var legX = m.l + iw - legW - 10, legY = Y(0.86);
-  var legG = s("g", { class: "inlegend" });
-  legG.append(s("rect", { x: legX, y: legY, width: legW, height: legH, rx: 3, fill: cssVar("--page"), stroke: cssVar("--rule"), "stroke-width": 1 }));
-  legItems.forEach(function (it, idx) {
-    var ry = legY + padY + idx * rowH + 6;
-    var ln = s("line", { x1: legX + padX, x2: legX + padX + sw, y1: ry, y2: ry, stroke: it.color, "stroke-width": 2.2, "stroke-linecap": "round" });
-    if (it.dashed) ln.setAttribute("stroke-dasharray", "5 3");
-    legG.append(ln);
-    var tx = s("text", { x: legX + padX + sw + 9, y: ry + 4, "text-anchor": "start", text: it.label });
-    tx.style.fontSize = W < 520 ? "11.5px" : "12.5px";
-    legG.append(tx);
-  });
-  svg.append(legG);
 
   /* Interactive crosshair scrubbing across 1968 to today */
   var tip = h("div", { class: "tip", role: "status" });
@@ -705,8 +726,9 @@ function renderProgress() {
 
   var cap = clear("progress-cap");
   cap.append(rich([
-    "Shaded region: proven interval containing $J^\\star(0.2, 5)$ between the best controller cost and strongest proven lower bound. ",
-    "Hover or use arrow keys to read values by year (see ", { href: "problem.html", text: "Problem" }, " and ", { href: "verification.html", text: "Verification" }, ")."
+    "$J^\\star(0.2, 5)$ is the lowest possible cost at the benchmark, $k = 0.2$ and $\\sigma = 5$ (", { href: "problem.html", text: "the problem" }, "). Each year it could still be anywhere in the shaded region. ",
+    hasClaim ? "The dashed mark is a higher lower bound that is " + (unvIsLean ? "checked in Lean by its authors only. " : "claimed but not verified. ") : null,
+    "Hover, or use the arrow keys, to read the values of a year."
   ]));
 }
 
@@ -2141,7 +2163,7 @@ document.querySelectorAll("[data-copy-target]").forEach(function (btn) {
 /* ---------- start ---------- */
 var redraw = null, recolor = null;  /* redraw: after a resize; recolor: after the theme changes */
 if (D) {
-  if (PAGE === "index") { renderProgress(); renderNews(4); renderTop(4); renderTopBounds(4); redraw = recolor = renderProgress; }
+  if (PAGE === "index") { renderStanding(); renderProgress(); renderNews(4); renderTop(4); renderTopBounds(4); redraw = recolor = renderProgress; }
   else if (PAGE === "leaderboard") { initLeaderboard(); recolor = renderBoard; }
   else if (PAGE === "history") { renderHistory(); redraw = recolor = renderHistoryCharts; }
   else if (PAGE === "theory") renderTheory();

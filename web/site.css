@@ -123,7 +123,17 @@ pre, code, .katex, svg { -webkit-text-stroke: 0; }
 .button:hover { text-decoration: none; background: var(--band); }
 .button.primary { background: var(--ink); color: var(--page); }
 .button.primary:hover { background: var(--ink-2); border-color: var(--ink-2); }
-.progress { margin: 22px 0 34px; }
+.suggest { margin: 12px 0 0; font-size: 0.95rem; }
+.progress { margin: 34px 0 34px; }
+/* the best controller, the best lower bound and how close they are */
+.standing { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0 0 22px; border-top: 1.7px solid var(--ink); border-bottom: 1.7px solid var(--ink); }
+.standing > div { padding: 12px 20px 13px; }
+.standing > div:first-child { padding-left: 4px; }
+.standing > div + div { border-left: 1px solid var(--rule); }
+.standing p { margin: 0; }
+.standing .value { font-size: 1.5rem; font-weight: 700; line-height: 1.35; font-variant-numeric: lining-nums tabular-nums; -webkit-text-stroke: 0; }
+.standing .value a { color: inherit; }
+.standing .by { font-size: 0.92rem; }
 .progress .tablehead { margin: 0 0 8px; }
 .ineq { font-weight: 400; color: var(--ink); }
 .ineq.pre { margin-right: 0.3em; }
@@ -380,6 +390,7 @@ svg.chart .grid line { stroke: var(--rule); stroke-width: 1; shape-rendering: cr
 svg.chart .axis line { stroke: var(--ink); stroke-width: 1; shape-rendering: crispEdges; }
 svg.chart text { fill: var(--ink); font-size: 13px; }
 svg.chart text.lbl { fill: var(--ink); font-size: 13.5px; paint-order: stroke; stroke: var(--page); stroke-width: 5px; stroke-linejoin: round; }
+svg.chart text.shaded { stroke: none; }  /* on the shaded region, where the outline in the page colour would show */
 svg.chart .ref { stroke: var(--ref); stroke-width: 1; fill: none; }
 svg.chart .refline { stroke: var(--ink-2); stroke-width: 1; stroke-dasharray: 4 3; shape-rendering: crispEdges; }
 svg.chart .series { fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
@@ -428,6 +439,9 @@ svg.chart g.pt:focus .dot.ring, svg.chart g.pt:hover .dot.ring { stroke: var(--i
   .meta-grid { grid-template-columns: minmax(0, 1fr); }
   .controls .submit-link { margin-left: 0; }
   .news li { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .standing { grid-template-columns: minmax(0, 1fr); }
+  .standing > div, .standing > div:first-child { padding: 10px 4px; }
+  .standing > div + div { border-left: 0; border-top: 1px solid var(--rule); }
 }
 @media (max-width: 480px) {
   .top .wrap { padding-left: 14px; padding-right: 14px; gap: 8px 6px; }
