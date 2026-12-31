@@ -28,12 +28,14 @@ WEB = ROOT / "web"
 SITE = ROOT / "site"
 
 # One entry per page, in the order of the links in the top bar. The home page has no link of its own:
-# the site title and its logo lead to it. "data" says whether the page needs assets/data.js.
+# the site title and its logo lead to it. "data" says whether the page needs assets/data.js. "menu" lists
+# sections of the page (element id, label) offered in a menu under its link.
 PAGES = [
     {"slug": "index", "nav": None, "title": None, "data": True,
      "description": "A verified leaderboard for Witsenhausen's counterexample: the best controllers found so far, "
                     "proven lower bounds, and the history of records."},
-    {"slug": "leaderboard", "nav": "Leaderboard", "title": "Leaderboard", "data": True,
+    {"slug": "leaderboard", "nav": "Leaderboards", "title": "Leaderboards", "data": True,
+     "menu": [("controllers", "Controllers"), ("lower-bounds", "Lower bounds")],
      "description": "Controllers for Witsenhausen's counterexample ranked by cost, and lower bounds ranked by value, each with its evidence level."},
     {"slug": "problem", "nav": "Problem", "title": "The problem", "data": False,
      "description": "The formal statement of Witsenhausen's counterexample, why it is hard, its reduction to a single function, and lower bounds."},
@@ -126,13 +128,21 @@ def repo_configured(url: str) -> bool:
     return bool(re.match(r"^https?://", url or "")) and "YOUR-GITHUB-USERNAME" not in url
 
 
+CHEVRON = '<svg class="chev" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M4 6l4 4 4-4"/></svg>'
+
+
 def nav_html(current: str) -> str:
     links = []
     for p in PAGES[1:]:
         if p["slug"] == "contribute":
             continue  # Contribute is shown as a dedicated action button on the right of the top bar
         here = ' aria-current="page"' if p["slug"] == current else ""
-        links.append(f'<a href="{p["slug"]}.html"{here}>{html.escape(p["nav"])}</a>')
+        chevron = CHEVRON if p.get("menu") else ""  # a link with a menu under it says so
+        link = f'<a href="{p["slug"]}.html"{here}>{html.escape(p["nav"])}{chevron}</a>'
+        if p.get("menu"):
+            items = "".join(f'<a href="{p["slug"]}.html#{i}">{html.escape(label)}</a>' for i, label in p["menu"])
+            link = f'<div class="menu">{link}<div class="submenu">{items}</div></div>'
+        links.append(link)
     return "\n      ".join(links)
 
 

@@ -784,7 +784,7 @@ function renderTop(n) {
    The address keeps the setting: leaderboard.html#k0.50_s5. ---------- */
 var current = null;
 var pendingOpenEntry = null;
-var boardView = "all";
+var unfolded = { controllers: true, bounds: true };  /* which of the two leaderboards are open */
 /* A paper's cost exactly as printed, without digits the paper did not give. */
 function fmtReported(r) { return r.reported_as || String(r.reported_cost); }
 function parseBoardHash() {
@@ -797,21 +797,27 @@ function parseBoardHash() {
   var eid = sid && parts[1] ? parts.slice(1).join("/") : null;
   return { settingId: sid, entryId: eid, view: null };
 }
-function applyBoardView() {
-  var cSec = document.getElementById("controllers-sec"), bSec = document.getElementById("bounds-sec");
-  if (cSec) cSec.hidden = (boardView === "bounds");
-  if (bSec) bSec.hidden = (boardView === "controllers");
-  var map = { all: "view-all", controllers: "view-controllers", bounds: "view-bounds" };
-  Object.keys(map).forEach(function (k) {
-    var btn = document.getElementById(map[k]);
-    if (btn) btn.setAttribute("aria-pressed", String(boardView === k));
-  });
+/* A folded leaderboard keeps its heading, which opens it again. The All / Controllers / Lower bounds buttons
+   are shortcuts to the same state: one leaderboard open and the other folded, or both open. */
+function applyFolds() {
+  var c = unfolded.controllers, b = unfolded.bounds;
+  document.getElementById("controllers-sec").classList.toggle("folded", !c);
+  document.getElementById("bounds-sec").classList.toggle("folded", !b);
+  document.getElementById("fold-controllers").setAttribute("aria-expanded", String(c));
+  document.getElementById("fold-bounds").setAttribute("aria-expanded", String(b));
+  document.getElementById("view-all").setAttribute("aria-pressed", String(c && b));
+  document.getElementById("view-controllers").setAttribute("aria-pressed", String(c && !b));
+  document.getElementById("view-bounds").setAttribute("aria-pressed", String(b && !c));
+}
+function showBoards(view) {
+  unfolded = { controllers: view !== "bounds", bounds: view !== "controllers" };
+  applyFolds();
 }
 function openEntryRow(eid) {
   if (!eid) return;
   var isBound = eid.indexOf("bound/") === 0;
-  if (isBound && boardView === "controllers") { boardView = "all"; applyBoardView(); }
-  if (!isBound && boardView === "bounds") { boardView = "all"; applyBoardView(); }
+  unfolded[isBound ? "bounds" : "controllers"] = true;
+  applyFolds();
   var selector = isBound ? "#bound-rows > tr[data-bound-id]" : "#board-rows > tr[data-entry-id]";
   var attr = isBound ? "data-bound-id" : "data-entry-id";
   var targetId = isBound ? eid.slice(6) : eid;
@@ -829,7 +835,7 @@ function initLeaderboard() {
   var parsed = parseBoardHash();
   current = parsed.settingId || D.benchmark;
   pendingOpenEntry = parsed.entryId;
-  boardView = parsed.view || "all";
+  showBoards(parsed.view || "all");
   var sel = clear("setting");
   D.settings.forEach(function (st) {
     sel.append(h("option", { value: st.id, text: (st.id === D.benchmark ? "Benchmark, " : "") + "k = " + st.k + ", σ = " + st.sigma }));
@@ -837,8 +843,14 @@ function initLeaderboard() {
   sel.value = current;
   sel.addEventListener("change", function () { selectSetting(sel.value); });
   [["view-all", "all"], ["view-controllers", "controllers"], ["view-bounds", "bounds"]].forEach(function (pair) {
-    var btn = document.getElementById(pair[0]);
-    if (btn) btn.addEventListener("click", function () { boardView = pair[1]; applyBoardView(); });
+    document.getElementById(pair[0]).addEventListener("click", function () { showBoards(pair[1]); });
+  });
+  ["controllers", "bounds"].forEach(function (k) {
+    document.getElementById("fold-" + k).addEventListener("click", function () { unfolded[k] = !unfolded[k]; applyFolds(); });
+  });
+  /* The menu in the top bar works even when the address already ends in the chosen section. */
+  document.querySelectorAll(".submenu a").forEach(function (a) {
+    a.addEventListener("click", function () { showBoards(a.hash === "#lower-bounds" ? "bounds" : "controllers"); });
   });
   ["show-claimed", "show-verified", "show-disputed",
    "show-bound-peer", "show-bound-lean", "show-bound-numerical", "show-bound-lean-author", "show-bound-claimed", "show-bound-disputed"].forEach(function (id) {
@@ -848,11 +860,7 @@ function initLeaderboard() {
   renderBoard();
   window.addEventListener("hashchange", function () {
     var next = parseBoardHash();
-    if (next.view) {
-      boardView = next.view;
-      applyBoardView();
-      return;
-    }
+    if (next.view) { showBoards(next.view); return; }
     if (next.settingId) {
       pendingOpenEntry = next.entryId;
       if (next.settingId !== current) { sel.value = next.settingId; selectSetting(next.settingId, next.entryId); }
@@ -1129,11 +1137,10 @@ function boundRow(b, st) {
     ((b.evidence === "Lean-verified" || b.evidence === "Numerically verified" || b.evidence === "Lean (author-checked)") && b.code_url && safeHref(b.code_url)) ||
     safeHref(b.url);
   var valTip = b.parametric ? "Rounded down from " + b.full_value : "As reported: " + b.full_value;
-  var nameCell = b.parametric
-    ? h("td", { class: "ctrl", title: plain(b.name) }, b.name + " ", h("a", { href: "problem.html#eq-" + b.equation, text: "(" + b.equation + ")" }),
-        b.idea ? [" ", h("span", { class: "idea", math: "· " + b.idea })] : null)
-    : h("td", { class: "ctrl", title: plain(b.name) }, mt(shortLabel(b.name)),
-        b.idea ? [" ", h("span", { class: "idea", math: "· " + b.idea })] : null);
+  /* the name, then in one pair of parentheses the idea behind the bound and the number of its equation */
+  var eq = b.parametric ? h("a", { href: "problem.html#eq-" + b.equation, text: "Eq. " + b.equation }) : null;
+  var nameCell = h("td", { class: "ctrl", title: plain(b.name) }, mt(b.parametric ? b.name : shortLabel(b.name)),
+    b.idea || eq ? [" ", h("span", { class: "idea" }, "(", b.idea ? mt(b.idea) : null, b.idea && eq ? ", " : null, eq, ")")] : null);
   var row = h("tr", { class: b.disputed ? "claimed disputed" : (VERIFIED_BOUND_LEVELS[b.evidence] ? "verified" : "claimed"), "data-bound-id": b.id },
     h("td", { class: "num", text: String(b.rank) }),
     valueCell(b.display, valTip),
@@ -1290,7 +1297,6 @@ function renderBoard() {
   var vcBtn = document.getElementById("view-controllers"), vbBtn = document.getElementById("view-bounds");
   if (vcBtn) vcBtn.textContent = "Controllers (" + (st.entries.length + claims.length) + ")";
   if (vbBtn) vbBtn.textContent = "Lower bounds (" + activeBounds.length + ")";
-  applyBoardView();
 
   if (pendingOpenEntry) {
     var openId = pendingOpenEntry;
@@ -2133,7 +2139,7 @@ document.querySelectorAll("[data-copy-target]").forEach(function (btn) {
 /* ---------- start ---------- */
 var redraw = null, recolor = null;  /* redraw: after a resize; recolor: after the theme changes */
 if (D) {
-  if (PAGE === "index") { renderProgress(); renderNews(4); renderTop(5); renderTopBounds(4); redraw = recolor = renderProgress; }
+  if (PAGE === "index") { renderProgress(); renderNews(4); renderTop(4); renderTopBounds(4); redraw = recolor = renderProgress; }
   else if (PAGE === "leaderboard") { initLeaderboard(); recolor = renderBoard; }
   else if (PAGE === "history") { renderHistory(); redraw = recolor = renderHistoryCharts; }
   else if (PAGE === "theory") renderTheory();

@@ -244,7 +244,7 @@ def home(page, data, _):
         out.append("#progress-plot has no in-figure legend")
     st = next(s for s in data["settings"] if s["id"] == data["benchmark"])
     claims = [r for r in data["literature"] if r["setting"] == st["id"] and not r.get("verified_by") and not r.get("disputed")]
-    shown, want = len(rows(page, "top-rows")), min(5, len(st["entries"]) + len(claims))
+    shown, want = len(rows(page, "top-rows")), min(4, len(st["entries"]) + len(claims))
     if shown != want:
         out.append(f"#top-rows shows {shown} entries, expected {want}")
     extra_bounds = [b for b in data.get("bounds_literature", []) if b["setting"] == st["id"] and not b.get("disputed")]
