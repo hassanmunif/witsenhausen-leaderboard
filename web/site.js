@@ -447,12 +447,11 @@ function renderStanding() {
     return h("div", null, h("p", { class: "label", text: label }),
       h("p", { class: "value", title: title }, href ? h("a", { href: href, text: value }) : value), h("p", { class: "by" }, by));
   }
-  var recHref = entryHref(st, rec.id), boundHref = entryHref(st, "bound/" + b.id);
   add(clear("standing"), [
-    cell("Best controller", hi, recHref, "J(f) = " + fmtCost(rec.result.cost) + " ± " + errPlain(rec.result.error_estimate),
-      [h("a", { href: recHref, text: shortAuthors(rec.authors || []) }), h("br"), evidenceTag("Numerically verified")]),
-    cell("Best proven lower bound", b.display, boundHref, b.full_value,
-      [h("a", { href: boundHref, text: shortAuthors(b.authors) }), h("br"), evidenceTag(b.evidence, null, true), v && v.url ? [" (", linkOrText(v.verified_by, v.url), ")"] : null]),
+    cell("Best controller", hi, entryHref(st, rec.id), "J(f) = " + fmtCost(rec.result.cost) + " ± " + errPlain(rec.result.error_estimate),
+      [authorLink(rec.authors || [], rec.source && rec.source.url), h("br"), evidenceTag("Numerically verified")]),
+    cell("Best proven lower bound", b.display, entryHref(st, "bound/" + b.id), b.full_value,
+      [authorLink(b.authors, b.url), h("br"), evidenceTag(b.evidence, null, true), v && v.url ? [" (", linkOrText(v.verified_by, v.url), ")"] : null]),
     same >= 4 ? cell("Agreement", same + " decimals", null, null, "The lowest possible cost lies between the two.")
       : cell("Gap", num(rec.result.cost - b.value_rounded_down, 4), null, null, "The lowest possible cost lies between the two.")]);
 }
@@ -777,14 +776,14 @@ function renderTopBounds(n) {
       ineqValueCell(null, b.display, suffix, valTip),
       h("td", { class: "evid" }, evidenceTag(b.evidence, null, true)),
       nameCell,
-      h("td", null, h("a", { href: href, text: shortAuthors(b.authors) }), aiTag(b.ai_assistance)),
+      h("td", null, authorLink(b.authors, b.url), aiTag(b.ai_assistance)),
       h("td", { class: "nowrap", text: b.date })));
   });
   alignValues(tb);
 }
 
-/* home: the top of the benchmark leaderboard, ranked exactly as on the leaderboard page; the names open the
-   details there */
+/* home: the top of the benchmark leaderboard, ranked exactly as on the leaderboard page; the name of an
+   entry opens its details there */
 function renderTop(n) {
   var st = setting(D.benchmark), tb = clear("top-rows");
   var prefix = "J^\\star(" + st.k + ",\\," + st.sigma + ") \\le";
@@ -800,7 +799,7 @@ function renderTop(n) {
       h("td", { class: "evid" }, evidenceTag(e ? "Numerically verified" : "Claimed"),
         e && e.id === st.record_id ? [" ", tagLabel("record", "record", "Record: the first verified entry to reach this cost, under the record rule on the Verification page")] : null),
       h("td", { class: "ctrl", title: plain(e ? e.name : p.method) }, h("a", { href: href, math: e ? entryLabel(e) : shortLabel(p.method) })),
-      h("td", null, h("a", { href: href, text: shortAuthors(e ? e.authors || [] : p.authors) }), aiTag(e ? e.ai_assistance : p.ai_assistance)),
+      h("td", null, e ? authorLink(e.authors || [], e.source && e.source.url) : authorLink(p.authors, p.url), aiTag(e ? e.ai_assistance : p.ai_assistance)),
       h("td", { class: "nowrap", text: e ? shownDate(e) : String(p.year) })));
   });
   alignValues(tb);
