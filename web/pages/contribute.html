@@ -2,7 +2,7 @@
   <h1>Contribute</h1>
 </header>
 <div class="prose">
-  <p>A submission is one JSON file describing \(f\) as a piecewise-affine function. Nothing else is needed, because the <a href="verification.html">reference evaluator</a> always computes the optimal second controller \(g_f\) and the exact cost. You can point an AI agent at the problem, validate and submit a file directly from this page, open a pull request on GitHub, or send the file by email (<a href="about.html#contact">About</a>).</p>
+  <p>A submission is one JSON file describing \(f\) as a piecewise-affine function. Nothing else is needed, because the <a href="verification.html">reference evaluator</a> always computes the optimal second controller \(g_f\) and the exact cost. You can point an AI agent at the problem, validate and submit a file directly from this page, open a pull request on GitHub, or send the file by email (<a href="about.html#contact">About</a>). Lower bounds are submitted differently: see <a href="#lower-bound">Submit a lower bound</a>.</p>
 </div>
 <nav class="jump" aria-label="On this page">
   <a href="#agent">Point an AI agent</a>
@@ -10,6 +10,7 @@
   <a href="#policy">What gets listed</a>
   <a href="#cli">GitHub PR &amp; CLI</a>
   <a href="#formats">Controller formats</a>
+  <a href="#lower-bound">Submit a lower bound</a>
   <a href="#progress">Open targets</a>
 </nav>
 
@@ -168,6 +169,70 @@
     <tr><td><code>points</code></td><td><code>x</code>, <code>y</code>; optional <code>odd</code>, <code>extrapolation</code></td><td>linear interpolation through the table; outside it, <code>"linear"</code> continues the end segments and <code>"constant"</code> holds the end values. With <code>"odd": true</code> the table starts at \((0, 0)\) and \(f(-x) = -f(x)\).</td></tr>
   </tbody>
 </table></div>
+
+<section id="lower-bound" class="contrib-sec">
+  <h2 class="subhead">Submit a lower bound</h2>
+  <div class="prose">
+    <p>Open a pull request that adds your bound to <a href="__REPO_URL__/blob/main/data/bounds_literature.json"><code>data/bounds_literature.json</code></a>, with links to the paper and, if there is one, the public Lean code. The existing entries show the fields. A bound stated in a paper or preprint is listed as Claimed, and one with public Lean 4 files and the authors’ own checks as Lean (author-checked).</p>
+    <p>To have it marked <a href="verification.html#lean">Lean-verified</a>:</p>
+  </div>
+  <ol class="steps">
+    <li>State the bound in a file that imports only Mathlib. Use the reference statement below, or an equivalent one.</li>
+    <li>Prove it in a matching <code>Solution.lean</code> and submit the project to <a href="https://palomar-registry.org/how-to-submit">Palomar</a>. Its <a href="https://github.com/PalomarRegistry/PalomarTemplate">template</a> has the expected layout. Palomar needs Lean 4.35.0-rc2 or later, a <code>module</code> header in every Lean file and at most 10,000 lines per file. A proof in an older version has to be ported first.</li>
+    <li>When Palomar’s full verification has passed, link the public run and the statement file at the verified commit in your pull request here. A maintainer compares that statement with the bound you list, then changes its label. You do not have to wait for the registration; send the Palomar ID when you have it.</li>
+  </ol>
+  <div class="prose">
+    <p><strong>Large computations.</strong> Palomar normally stops a run after 5.5 hours, including the build, and its second checker, con-ron, gets at most an hour on its first try. If your proof relies on large computations, time Lean’s <code>leanchecker</code> and con-ron on your own computer before you submit.</p>
+  </div>
+
+  <div class="prehead cmdhead" id="challenge"><h3>Reference statement (<code>Challenge.lean</code>)</h3><button class="btn" type="button" data-copy-target="challenge-lean">Copy</button></div>
+  <pre class="cmd"><code id="challenge-lean">module
+
+public import Mathlib.Probability.Distributions.Gaussian.Real
+public import Mathlib.MeasureTheory.Measure.Prod
+
+@[expose] public section
+
+/-!
+# A lower bound for Witsenhausen's counterexample
+
+`X₀ ~ N(0, σ²)` and `V ~ N(0, 1)` are independent. The first controller sees `X₀` and moves the
+state to `X₁ = f X₀`. The second sees `Y = X₁ + V` and answers `g Y`. The cost is
+`J(f, g) = E[k² (f X₀ - X₀)² + (f X₀ - g (f X₀ + V))²]`, and `J⋆(k, σ)` is its infimum over all
+Borel measurable `f, g : ℝ → ℝ`. Costs are extended nonnegative reals, so a policy pair with a
+non-integrable cost has cost `⊤` and no integrability condition is hidden.
+-/
+
+namespace WitsenhausenSpec
+
+open MeasureTheory ProbabilityTheory
+open scoped ENNReal
+
+/-- The cost `J(f, g)`; in `p`, `p.1` is the initial state `X₀` and `p.2` the noise `V`. -/
+noncomputable def cost (k σ : ℝ) (f g : ℝ → ℝ) : ℝ≥0∞ :=
+  ∫⁻ p : ℝ × ℝ, ENNReal.ofReal (k ^ 2 * (f p.1 - p.1) ^ 2 + (f p.1 - g (f p.1 + p.2)) ^ 2)
+    ∂(gaussianReal 0 ⟨σ ^ 2, sq_nonneg σ⟩).prod (gaussianReal 0 1)
+
+/-- The optimal cost `J⋆(k, σ)` over all Borel measurable pairs. -/
+noncomputable def optimalCost (k σ : ℝ) : ℝ≥0∞ :=
+  ⨅ (f : ℝ → ℝ) (_ : Measurable f) (g : ℝ → ℝ) (_ : Measurable g), cost k σ f g
+
+/-- `J⋆(1/5, 5) ≥ 0.165435159591612`. Replace `k`, `σ` and the bound with your own. -/
+theorem lower_bound : ENNReal.ofReal 0.165435159591612 ≤ optimalCost (1 / 5) 5 := by
+  sorry
+
+end WitsenhausenSpec</code></pre>
+  <div class="prose">
+    <p class="after">The <code>sorry</code> is deliberate: this file only states the bound, and <code>Solution.lean</code> proves it.</p>
+    <p>An equivalent statement is fine if it has the same cost, ranges over all Borel measurable pairs and adds no hypotheses. For example, it may</p>
+    <ul>
+      <li>let the first controller choose the displacement \(u = x_1 - x_0\) instead of \(x_1\), with cost \(k^2 u^2 + (x_0 + u - g(x_0 + u + v))^2\);</li>
+      <li>prove the strict inequality \(B &lt; J^\star\), which implies \(B \le J^\star\);</li>
+      <li>fix \(\sigma = 5\), or state several settings in one theorem.</li>
+    </ul>
+    <p>Kaiqing Zhang’s <a href="https://github.com/kzhang66/kzhang66.github.io/blob/4638b27a3874bc920c45decda8387b55602a6268/assets/Lean/five-lower-bounds/Statement.lean"><code>Statement.lean</code></a> does all three, for five settings.</p>
+  </div>
+</section>
 
 <h2 class="subhead" id="progress">Open targets</h2>
 <div class="prose"><ul id="targets"></ul></div>
