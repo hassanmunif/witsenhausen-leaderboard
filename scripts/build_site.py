@@ -29,8 +29,8 @@ SITE = ROOT / "site"
 
 # One entry per page, in the order of the links in the top bar. The home page has no link of its own:
 # the site title and its logo lead to it. "data" says whether the page needs assets/data.js. "menu" lists
-# sections of the page (element id, label) offered in a menu under its link. A page with "footer" instead of "nav"
-# is linked from the footer of every page, under that label.
+# sections of the page (element id, label) offered in a menu under its link. A page without
+# "nav" is linked from the footer (FOOTER_LINKS).
 PAGES = [
     {"slug": "index", "nav": None, "title": None, "data": True,
      "description": "A verified leaderboard for Witsenhausen's counterexample: the best controllers found so far, "
@@ -40,10 +40,10 @@ PAGES = [
      "description": "Controllers for Witsenhausen's counterexample ranked by cost, and lower bounds ranked by value, each with its evidence level."},
     {"slug": "problem", "nav": "Problem", "title": "The problem", "data": False,
      "description": "The formal statement of Witsenhausen's counterexample, why it is hard, its reduction to a single function, and lower bounds."},
-    {"slug": "verification", "nav": None, "footer": "Verification", "title": "Verification", "data": False,
+    {"slug": "verification", "nav": None, "title": "Verification", "data": False,
      "description": "How the reference evaluator computes the cost of a piecewise-affine controller for Witsenhausen's "
                     "counterexample, and the checks it passes."},
-    {"slug": "history", "nav": None, "footer": "Record history", "title": "Record history on the benchmark", "data": True,
+    {"slug": "history", "nav": None, "title": "Record history on the benchmark", "data": True,
      "description": "How the best cost on the Witsenhausen benchmark k = 0.2, sigma = 5 has fallen since 1968, claimed in papers and numerically verified."},
     {"slug": "theory", "nav": "Theory", "title": "Theory", "data": True,
      "description": "Results about the optimal controllers for Witsenhausen's counterexample: existence, structure, complexity and bounds."},
@@ -157,10 +157,14 @@ def nav_html(current: str) -> str:
     return "\n      ".join(links)
 
 
+# The pages linked from the footer of every page, in order. About is in the top bar as well.
+FOOTER_LINKS = [("about", "About"), ("verification", "Verification"), ("history", "Record history")]
+
+
 def footer_links(current: str) -> str:
     here = ' aria-current="page"'
-    return "".join(f'<a href="{p["slug"]}.html"{here if p["slug"] == current else ""}>{html.escape(p["footer"])}</a>'
-                   for p in PAGES if p.get("footer"))
+    return "".join(f'<a href="{slug}.html"{here if slug == current else ""}>{html.escape(label)}</a>'
+                   for slug, label in FOOTER_LINKS)
 
 
 # The site's mark in the top bar: the staircase of the favicon (web/layout.html). It sits inside the link
